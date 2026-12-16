@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Farmer Dashboard – ColdLink</title>
+  <link rel="icon" type="image/svg+xml" href="assets/images/logo.svg" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body data-page="farmer-dashboard">
+  <div class="app-shell">
+    <aside class="sidebar" id="app-sidebar"></aside>
+
+    <div class="main-wrapper">
+      <header class="topbar" id="app-topbar"></header>
+
+      <main class="main-content">
+        <!-- KPI Cards -->
+        <div class="grid-4 mb-3">
+          <div class="kpi-card">
+            <div>
+              <div class="kpi-label">Active Bookings</div>
+              <div class="kpi-value" id="kpi-active-bookings">0</div>
+            </div>
+            <div class="kpi-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="4" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/></svg>
+            </div>
+          </div>
+          <div class="kpi-card">
+            <div>
+              <div class="kpi-label">Total Tonnes Booked</div>
+              <div class="kpi-value" id="kpi-total-tonnes">0 MT</div>
+            </div>
+            <div class="kpi-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+            </div>
+          </div>
+          <div class="kpi-card">
+            <div>
+              <div class="kpi-label">Pending Bills</div>
+              <div class="kpi-value" id="kpi-pending-bills">0</div>
+            </div>
+            <div class="kpi-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+            </div>
+          </div>
+          <div class="kpi-card">
+            <div>
+              <div class="kpi-label">Cold Storage Hubs</div>
+              <div class="kpi-value" id="kpi-available-hubs">0</div>
+            </div>
+            <div class="kpi-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l8-4 8 4v14"/></svg>
+            </div>
+          </div>
+        </div>
+
+        <!-- Search Cold Storage -->
+        <section class="card mb-3">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Search Available Cold Storage</h2>
+              <p class="text-sm text-muted">Filter by district, crop, required tonnes, dates, and max price</p>
+            </div>
+            <a href="trucks.html" class="btn btn-outline btn-sm">Browse Reefer Trucks</a>
+          </div>
+
+          <form id="storage-search-form" class="form-grid-3 mb-3">
+            <div class="form-group">
+              <label class="form-label" for="fs-location">District / Location</label>
+              <select id="fs-location" class="form-control">
+                <option value="">All Districts</option>
+                <option value="Hubli">Hubli</option>
+                <option value="Dharwad">Dharwad</option>
+                <option value="Belgaum">Belgaum</option>
+                <option value="Gadag">Gadag</option>
+                <option value="Bagalkot">Bagalkot</option>
+                <option value="Bengaluru">Bengaluru</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="fs-crop">Crop</label>
+              <select id="fs-crop" class="form-control">
+                <option value="">Any Crop</option>
+                <option value="Onion">Onion</option>
+                <option value="Mango">Mango</option>
+                <option value="Tomato">Tomato</option>
+                <option value="Potato">Potato</option>
+                <option value="Grapes">Grapes</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="fs-qty">Required Quantity (Tonnes)</label>
+              <input type="number" id="fs-qty" class="form-control" min="1" placeholder="e.g. 15" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="fs-start">Start Date</label>
+              <input type="date" id="fs-start" class="form-control" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="fs-end">End Date</label>
+              <input type="date" id="fs-end" class="form-control" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="fs-max-price">Max Price (₹ / tonne / day)</label>
+              <div class="flex gap-1">
+                <input type="number" id="fs-max-price" class="form-control" min="1" placeholder="e.g. 160" />
+                <button type="submit" class="btn btn-primary">Filter</button>
+                <button type="button" id="fs-reset-btn" class="btn btn-ghost">Reset</button>
+              </div>
+            </div>
+          </form>
+
+          <div id="storage-results-grid" class="grid-2"></div>
+        </section>
+
+        <!-- My Bookings Preview -->
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">My Bookings &amp; Billing Status</h2>
+              <p class="text-sm text-muted">Track owner approvals and pay completed storage bills</p>
+            </div>
+            <div class="flex gap-1">
+              <a href="my-bookings.html" class="btn btn-ghost btn-sm">Full Bookings</a>
+              <a href="payments.html" class="btn btn-primary btn-sm">Bills &amp; Payments</a>
+            </div>
+          </div>
+          <div class="table-responsive">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>Booking ID</th>
+                  <th>Facility</th>
+                  <th>Crop</th>
+                  <th>Qty</th>
+                  <th>Start Date</th>
+                  <th>End Date</th>
+                  <th>Status</th>
+                  <th>Payment</th>
+                  <th>Details</th>
+                </tr>
+              </thead>
+              <tbody id="farmer-bookings-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Request Booking Modal -->
+  <div class="modal-backdrop" id="booking-modal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3>Request Cold Storage Booking</h3>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="ColdLinkUI.closeModal('booking-modal')">✕</button>
+      </div>
+      <form id="booking-request-form">
+        <div class="modal-body flex" style="flex-direction:column; gap:1rem;">
+          <input type="hidden" id="bk-availability-id" />
+          <div class="text-sm fw-600 text-primary" id="bk-facility-label"></div>
+
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label class="form-label" for="bk-crop">Crop</label>
+              <select id="bk-crop" class="form-control" required>
+                <option value="Onion">Onion</option>
+                <option value="Mango">Mango</option>
+                <option value="Tomato">Tomato</option>
+                <option value="Potato">Potato</option>
+                <option value="Grapes">Grapes</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="bk-qty">Quantity (Tonnes)</label>
+              <input type="number" id="bk-qty" class="form-control" min="1" required />
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label class="form-label" for="bk-start">Start Date</label>
+              <input type="date" id="bk-start" class="form-control" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="bk-end">End Date</label>
+              <input type="date" id="bk-end" class="form-control" required />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="bk-truck">Optional Refrigerated Truck</label>
+            <select id="bk-truck" class="form-control"></select>
+          </div>
+
+          <div class="card" style="background:var(--bg-subtle); padding:0.85rem;">
+            <div class="text-xs text-muted fw-600">ESTIMATED STORAGE BILL</div>
+            <div class="fw-700 text-primary mt-1" id="bk-estimate">₹0</div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" onclick="ColdLinkUI.closeModal('booking-modal')">Cancel</button>
+          <button type="submit" class="btn btn-primary">Submit Booking Request</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="js/data.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/booking.js"></script>
+  <script src="js/farmer.js"></script>
+</body>
+</html>

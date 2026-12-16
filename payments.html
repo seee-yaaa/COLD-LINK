@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Billing &amp; Payments – ColdLink</title>
+  <link rel="icon" type="image/svg+xml" href="assets/images/logo.svg" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body data-page="payments">
+  <div class="app-shell">
+    <aside class="sidebar" id="app-sidebar"></aside>
+
+    <div class="main-wrapper">
+      <header class="topbar" id="app-topbar"></header>
+
+      <main class="main-content">
+        <div class="grid-3 mb-3">
+          <div class="kpi-card">
+            <div>
+              <div class="kpi-label">Total Bills</div>
+              <div class="kpi-value" id="pay-kpi-total">0</div>
+            </div>
+            <div class="kpi-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+            </div>
+          </div>
+          <div class="kpi-card">
+            <div>
+              <div class="kpi-label">Pending Amount</div>
+              <div class="kpi-value" id="pay-kpi-pending">₹0</div>
+            </div>
+            <div class="kpi-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            </div>
+          </div>
+          <div class="kpi-card">
+            <div>
+              <div class="kpi-label">Total Paid</div>
+              <div class="kpi-value" id="pay-kpi-paid">₹0</div>
+            </div>
+            <div class="kpi-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+            </div>
+          </div>
+        </div>
+
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Generated Storage Bills</h2>
+              <p class="text-sm text-muted">Formula: Amount = Quantity (MT) × Number of Days × Price per Tonne per Day</p>
+            </div>
+            <a href="my-bookings.html" class="btn btn-ghost btn-sm">Back to Bookings</a>
+          </div>
+
+          <div class="table-responsive">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>Bill ID</th>
+                  <th>Booking ID</th>
+                  <th>Bill Date</th>
+                  <th>Quantity</th>
+                  <th>Days</th>
+                  <th>Rate / t / day</th>
+                  <th>Total Amount</th>
+                  <th>Method</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="payments-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Payment Simulation Modal -->
+  <div class="modal-backdrop" id="payment-modal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3>Simulate Bill Payment</h3>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="ColdLinkUI.closeModal('payment-modal')">✕</button>
+      </div>
+      <form id="payment-sim-form">
+        <div class="modal-body flex" style="flex-direction:column; gap:1rem;">
+          <input type="hidden" id="sim-payment-id" />
+          <div class="text-sm text-muted" id="sim-bill-summary"></div>
+          <div class="card" style="background:var(--bg-subtle); padding:1rem;">
+            <div class="text-xs text-muted fw-600">AMOUNT PAYABLE</div>
+            <div class="fw-700 text-primary" style="font-size:1.5rem;" id="sim-bill-amount">₹0</div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="sim-method">Payment Method</label>
+            <select id="sim-method" class="form-control" required>
+              <option value="UPI">UPI (PhonePe / GPay / BHIM)</option>
+              <option value="Card">Debit / Credit Card</option>
+              <option value="Cash">Cash at Facility</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" id="sim-ref-label" for="sim-ref">UPI ID (Demo)</label>
+            <input type="text" id="sim-ref" class="form-control" value="ramesh@okaxis" required />
+          </div>
+
+          <p class="text-xs text-muted">Note: This is a frontend demonstration only. No real money is charged.</p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" onclick="ColdLinkUI.closeModal('payment-modal')">Cancel</button>
+          <button type="submit" class="btn btn-primary">Confirm Demo Payment</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="js/data.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/payment.js"></script>
+</body>
+</html>

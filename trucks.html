@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Refrigerated Trucks – ColdLink</title>
+  <link rel="icon" type="image/svg+xml" href="assets/images/logo.svg" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body data-page="trucks">
+  <div class="app-shell">
+    <aside class="sidebar" id="app-sidebar"></aside>
+
+    <div class="main-wrapper">
+      <header class="topbar" id="app-topbar"></header>
+
+      <main class="main-content">
+        <section class="card mb-3">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Find Refrigerated Trucks</h2>
+              <p class="text-sm text-muted">Connect directly with verified reefer transporters for farm-to-storage delivery</p>
+            </div>
+          </div>
+          <form id="trucks-filter-form" class="form-grid-3">
+            <div class="form-group">
+              <label class="form-label" for="trk-filter-from">Route From</label>
+              <select id="trk-filter-from" class="form-control">
+                <option value="">Any Origin</option>
+                <option value="Hubli">Hubli</option>
+                <option value="Dharwad">Dharwad</option>
+                <option value="Belgaum">Belgaum</option>
+                <option value="Gadag">Gadag</option>
+                <option value="Bagalkot">Bagalkot</option>
+                <option value="Bengaluru">Bengaluru</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="trk-filter-to">Route To</label>
+              <select id="trk-filter-to" class="form-control">
+                <option value="">Any Destination</option>
+                <option value="Hubli">Hubli</option>
+                <option value="Dharwad">Dharwad</option>
+                <option value="Belgaum">Belgaum</option>
+                <option value="Gadag">Gadag</option>
+                <option value="Bagalkot">Bagalkot</option>
+                <option value="Bengaluru">Bengaluru</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="trk-filter-cap">Min Capacity (Tonnes)</label>
+              <div class="flex gap-1">
+                <input type="number" id="trk-filter-cap" class="form-control" min="1" placeholder="e.g. 10" />
+                <button type="submit" class="btn btn-primary">Filter</button>
+                <button type="button" id="trk-filter-reset" class="btn btn-ghost">Reset</button>
+              </div>
+            </div>
+          </form>
+        </section>
+
+        <div id="public-trucks-grid" class="grid-3"></div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Contact Transporter Modal -->
+  <div class="modal-backdrop" id="contact-truck-modal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3>Contact Transporter</h3>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="ColdLinkUI.closeModal('contact-truck-modal')">✕</button>
+      </div>
+      <div class="modal-body flex" style="flex-direction:column; gap:0.8rem;">
+        <div><span class="text-xs text-muted">TRANSPORTER</span><div class="fw-700" id="contact-trk-name"></div></div>
+        <div><span class="text-xs text-muted">TRUCK ID</span><div class="fw-600" id="contact-trk-id"></div></div>
+        <div><span class="text-xs text-muted">ROUTE &amp; CAPACITY</span><div class="fw-600" id="contact-trk-route"></div></div>
+        <div class="card" style="background:var(--bg-subtle); padding:1rem;">
+          <div class="text-xs text-muted">DISPATCH PHONE</div>
+          <div class="fw-700 text-primary" style="font-size:1.25rem;" id="contact-trk-phone"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" onclick="ColdLinkUI.closeModal('contact-truck-modal')">Close</button>
+        <a id="contact-trk-call" href="#" class="btn btn-primary">Call Transporter</a>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/data.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/transporter.js"></script>
+</body>
+</html>

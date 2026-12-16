@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ColdLink – Smart Cold Storage &amp; Reefer Transport Platform</title>
+  <link rel="icon" type="image/svg+xml" href="assets/images/logo.svg" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header class="navbar" id="public-navbar"></header>
+
+  <!-- Hero Section -->
+  <section class="hero">
+    <div class="container hero-grid">
+      <div>
+        <div class="hero-pill">
+          <span>Agri-Tech Cold Chain Network • Karnataka &amp; Beyond</span>
+        </div>
+        <h1>Preserve Freshness. Connect Cold Storage &amp; Reefer Trucks.</h1>
+        <p>
+          ColdLink bridges farmers, FPOs, cold storage owners, and refrigerated transporters on one transparent platform—reducing post-harvest losses and unlocking fair cold-chain pricing.
+        </p>
+        <div class="hero-cta">
+          <a href="search-storage.html" class="btn btn-primary btn-lg">Find Cold Storage</a>
+          <a href="register.html" class="btn btn-outline btn-lg" style="background:rgba(255,255,255,0.1); color:#fff; border-color:rgba(255,255,255,0.35);">Register Free</a>
+        </div>
+        <div class="hero-stats" id="hero-stats">
+          <div>
+            <div class="hero-stat-value" id="stat-facilities">6+</div>
+            <div class="hero-stat-label">Verified Cold Hubs</div>
+          </div>
+          <div>
+            <div class="hero-stat-value" id="stat-capacity">2,100+ MT</div>
+            <div class="hero-stat-label">Available Capacity</div>
+          </div>
+          <div>
+            <div class="hero-stat-value" id="stat-trucks">5+</div>
+            <div class="hero-stat-label">Reefer Trucks Active</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hero-visual-card">
+        <div class="flex items-center justify-between mb-2">
+          <span class="fw-700" style="color:#fff;">Live Cold Chain Snapshot</span>
+          <span class="badge badge-available">Active</span>
+        </div>
+        <div id="hero-live-list"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Search Storage Section -->
+  <section class="container home-search-wrapper">
+    <div class="search-box-card">
+      <form id="home-search-form" class="search-grid">
+        <div class="form-group">
+          <label class="form-label" for="hs-location">District / Location</label>
+          <select id="hs-location" class="form-control">
+            <option value="">All Locations</option>
+            <option value="Hubli">Hubli</option>
+            <option value="Dharwad">Dharwad</option>
+            <option value="Belgaum">Belgaum</option>
+            <option value="Gadag">Gadag</option>
+            <option value="Bagalkot">Bagalkot</option>
+            <option value="Bengaluru">Bengaluru</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="hs-crop">Crop Type</label>
+          <select id="hs-crop" class="form-control">
+            <option value="">Any Crop</option>
+            <option value="Mango">Mango</option>
+            <option value="Onion">Onion</option>
+            <option value="Tomato">Tomato</option>
+            <option value="Potato">Potato</option>
+            <option value="Grapes">Grapes</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="hs-qty">Quantity (Tonnes)</label>
+          <input type="number" id="hs-qty" class="form-control" min="1" placeholder="e.g. 15" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="hs-start">From Date</label>
+          <input type="date" id="hs-start" class="form-control" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="hs-end">To Date</label>
+          <div class="flex gap-1">
+            <input type="date" id="hs-end" class="form-control" />
+            <button type="submit" class="btn btn-primary">Search</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- Available Cold Storage Facilities -->
+  <section class="section">
+    <div class="container">
+      <div class="flex items-center justify-between flex-wrap gap-2 mb-3">
+        <div>
+          <h2 style="font-size:1.65rem; font-weight:800; color:var(--bg-dark);">Available Cold Storage Facilities</h2>
+          <p class="text-muted">Real-time available capacity from verified cold chain partners</p>
+        </div>
+        <a href="search-storage.html" class="btn btn-outline">Advanced Search &amp; Book</a>
+      </div>
+
+      <div id="home-facilities-grid" class="grid-3"></div>
+    </div>
+  </section>
+
+  <!-- How It Works -->
+  <section class="section" id="how-it-works" style="background: var(--bg-surface); border-top:1px solid var(--border); border-bottom:1px solid var(--border);">
+    <div class="container">
+      <div class="section-header">
+        <h2>How ColdLink Works</h2>
+        <p>From farm harvest to temperature-controlled storage and transport in four simple steps.</p>
+      </div>
+      <div class="grid-4">
+        <div class="card">
+          <div class="step-number">1</div>
+          <h3 class="card-title mb-1">Search Capacity</h3>
+          <p class="text-sm text-muted">Farmers filter nearby cold storages by district, crop, required tonnes, dates, and daily rate.</p>
+        </div>
+        <div class="card">
+          <div class="step-number">2</div>
+          <h3 class="card-title mb-1">Request &amp; Book</h3>
+          <p class="text-sm text-muted">Submit a storage request and optionally pair it with a refrigerated truck from our fleet directory.</p>
+        </div>
+        <div class="card">
+          <div class="step-number">3</div>
+          <h3 class="card-title mb-1">Owner Confirms</h3>
+          <p class="text-sm text-muted">Storage owners review crop &amp; capacity details and confirm the slot, locking in your space.</p>
+        </div>
+        <div class="card">
+          <div class="step-number">4</div>
+          <h3 class="card-title mb-1">Auto-Bill &amp; Pay</h3>
+          <p class="text-sm text-muted">Once completed, ColdLink generates an itemized bill based on tonnes × days × rate for easy payment.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Benefits Section -->
+  <section class="section">
+    <div class="container">
+      <div class="section-header">
+        <h2>Built for Every Cold Chain Stakeholder</h2>
+        <p>Tailored dashboards and workflows for farmers, storage operators, and fleet owners.</p>
+      </div>
+      <div class="grid-3">
+        <div class="card card-hover">
+          <div class="icon-box">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          </div>
+          <h3 class="card-title mb-1">For Farmers &amp; FPOs</h3>
+          <p class="text-sm text-muted mb-2">Prevent distress sales and spoilage. Compare prices, check Google Maps locations, book storage, and pay transparently.</p>
+          <a href="register.html?role=Farmer" class="text-sm fw-600 text-primary">Register as Farmer &rarr;</a>
+        </div>
+        <div class="card card-hover">
+          <div class="icon-box">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l8-4 8 4v14"/></svg>
+          </div>
+          <h3 class="card-title mb-1">For Cold Storage Owners</h3>
+          <p class="text-sm text-muted mb-2">Maximize chamber occupancy. List multiple facilities, publish seasonal capacity slots, and automate billing.</p>
+          <a href="register.html?role=Owner" class="text-sm fw-600 text-primary">Register as Owner &rarr;</a>
+        </div>
+        <div class="card card-hover">
+          <div class="icon-box">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
+          </div>
+          <h3 class="card-title mb-1">For Transporters</h3>
+          <p class="text-sm text-muted mb-2">Keep your reefer trucks moving. List routes, capacities, and availability so farmers can contact you directly.</p>
+          <a href="register.html?role=Transporter" class="text-sm fw-600 text-primary">Register as Transporter &rarr;</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div>
+        <div class="fw-700" style="font-size:1.15rem; color:#fff;">ColdLink</div>
+        <div class="text-sm" style="color:#a7f3d0;">Cold Storage &amp; Transport Management System</div>
+      </div>
+      <div class="flex gap-2 flex-wrap text-sm">
+        <a href="search-storage.html">Find Storage</a>
+        <a href="trucks.html">Reefer Trucks</a>
+        <a href="login.html">Login</a>
+        <a href="register.html">Register</a>
+        <button id="reset-demo-btn" class="btn btn-sm" style="background:rgba(255,255,255,0.12); color:#fff;">Reset Demo Data</button>
+      </div>
+    </div>
+  </footer>
+
+  <script src="js/data.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    (async function () {
+      ColdLinkUI.initPublicNavbar('home');
+
+      let facilities = [];
+      let availability = [];
+      let trucks = [];
+
+      try {
+        const overview = await ColdLinkAPI.getPublicOverview();
+        facilities = overview.facilities || [];
+        availability = overview.availability || [];
+        trucks = overview.trucks || [];
+      } catch (err) {
+        ColdLinkUI.toast('Unable to load cold storage network data.', true);
+      }
+
+      const totalFree = availability.reduce((sum, a) => sum + Number(a.free_capacity_tonnes || 0), 0);
+      document.getElementById('stat-facilities').textContent = facilities.length;
+      document.getElementById('stat-capacity').textContent = totalFree.toLocaleString('en-IN') + ' MT';
+      document.getElementById('stat-trucks').textContent = trucks.filter(t => t.is_available !== false).length;
+
+      // Hero live list
+      const heroList = document.getElementById('hero-live-list');
+      heroList.innerHTML = facilities.slice(0, 4).map(f => {
+        const free = availability
+          .filter(a => a.facility_id === f.facility_id)
+          .reduce((s, a) => s + Number(a.free_capacity_tonnes || 0), 0);
+        return `
+          <div class="hero-mini-row">
+            <div>
+              <div class="fw-600" style="color:#fff; font-size:0.95rem;">${ColdLinkUI.escapeHtml(f.name)}</div>
+              <div class="text-xs" style="color:#a7f3d0;">${ColdLinkUI.escapeHtml(f.location)} • ${ColdLinkUI.escapeHtml(f.temperature_range)}</div>
+            </div>
+            <div style="text-align:right;">
+              <div class="fw-700" style="color:#4ade80;">${free} MT free</div>
+              <div class="text-xs" style="color:#d1fae5;">${ColdLinkUI.formatINR(f.price_per_tonne)}/t/day</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      function renderFacilities(filters = {}) {
+        const grid = document.getElementById('home-facilities-grid');
+        const matched = facilities.map(f => {
+          const slots = availability.filter(a => a.facility_id === f.facility_id && Number(a.free_capacity_tonnes) > 0);
+          const matchingSlot = slots.find(s => {
+            if (filters.qty && Number(s.free_capacity_tonnes) < Number(filters.qty)) return false;
+            if (filters.start && s.from_date > filters.start) return false;
+            if (filters.end && s.to_date < filters.end) return false;
+            return true;
+          });
+          const totalSlotCap = slots.reduce((sum, s) => sum + Number(s.free_capacity_tonnes), 0);
+          return { facility: f, totalSlotCap, hasMatch: Boolean(matchingSlot || (!filters.qty && !filters.start && !filters.end && slots.length)) };
+        }).filter(item => {
+          if (filters.location && !item.facility.location.toLowerCase().includes(filters.location.toLowerCase())) return false;
+          if (filters.crop && Array.isArray(item.facility.supported_crops) && !item.facility.supported_crops.includes(filters.crop)) return false;
+          return item.hasMatch;
+        });
+
+        if (!matched.length) {
+          grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">No cold storage facilities match your selected filters. Try clearing dates or reducing quantity.</div>`;
+          return;
+        }
+
+        grid.innerHTML = matched.map(({ facility: f, totalSlotCap }) => {
+          const mapUrl = `https://www.google.com/maps?q=${encodeURIComponent(f.latitude)},${encodeURIComponent(f.longitude)}`;
+          return `
+            <div class="card card-hover">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title">${ColdLinkUI.escapeHtml(f.name)}</h3>
+                  <div class="text-sm text-muted">${ColdLinkUI.escapeHtml(f.location)}</div>
+                </div>
+                <span class="badge badge-available">${totalSlotCap} MT Free</span>
+              </div>
+              <div class="facility-meta">
+                <div><span class="text-muted">Temp Range:</span><br/><strong>${ColdLinkUI.escapeHtml(f.temperature_range)}</strong></div>
+                <div><span class="text-muted">Total Cap:</span><br/><strong>${f.capacity_tonnes} MT</strong></div>
+                ${Array.isArray(f.supported_crops) && f.supported_crops.length ? `<div style="grid-column:1/-1;"><span class="text-muted">Crops:</span> <strong>${ColdLinkUI.escapeHtml(f.supported_crops.join(', '))}</strong></div>` : ''}
+              </div>
+              <div class="flex items-center justify-between mt-2">
+                <div>
+                  <span class="facility-price">${ColdLinkUI.formatINR(f.price_per_tonne)}</span>
+                  <span class="text-xs text-muted">/ tonne / day</span>
+                </div>
+                <div class="flex gap-1">
+                  <a href="${mapUrl}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">Map</a>
+                  <a href="search-storage.html?location=${encodeURIComponent(f.location)}" class="btn btn-primary btn-sm">Book</a>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      renderFacilities();
+
+      document.getElementById('home-search-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        renderFacilities({
+          location: document.getElementById('hs-location').value,
+          crop: document.getElementById('hs-crop').value,
+          qty: document.getElementById('hs-qty').value,
+          start: document.getElementById('hs-start').value,
+          end: document.getElementById('hs-end').value
+        });
+        document.getElementById('home-facilities-grid').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+
+      document.getElementById('reset-demo-btn').addEventListener('click', async () => {
+        try {
+          await ColdLinkAPI.resetDemoData();
+          ColdLinkUI.toast('Demo data reset to initial state.');
+          setTimeout(() => window.location.reload(), 600);
+        } catch (err) {
+          ColdLinkUI.toast(err.message || 'Failed to reset demo data.', true);
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
