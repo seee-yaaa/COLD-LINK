@@ -14,6 +14,7 @@ const ENV_KEYS = [
   'PORT',
   'NODE_ENV',
   'MONGODB_URI',
+  'MONGODB_DB_NAME',
   'TEST_MONGODB_URI',
   'JWT_SECRET',
   'JWT_EXPIRES_IN',
@@ -67,6 +68,15 @@ test('loadEnv loads defaults in non-production and rejects invalid configs', () 
     process.env.ALLOW_DEMO_RESET = 'true';
     const prodWithEnvFlag = loadEnv();
     assert.equal(prodWithEnvFlag.allowDemoReset, false);
+
+    // Production URI omitting database path defaults mongoDbName to coldlink_prod (never Atlas "test")
+    process.env.MONGODB_URI = 'mongodb+srv://user:pass@cluster.mongodb.net/?retryWrites=true';
+    const prodDefaultDb = loadEnv();
+    assert.equal(prodDefaultDb.mongoDbName, 'coldlink_prod');
+
+    // Production refuses to target coldlink_dev or coldlink_test
+    process.env.MONGODB_URI = 'mongodb+srv://user:pass@cluster.mongodb.net/coldlink_dev';
+    assert.throws(() => loadEnv(), /Production database cannot point to/);
   } finally {
     for (const key of ENV_KEYS) {
       if (saved[key] === undefined) {

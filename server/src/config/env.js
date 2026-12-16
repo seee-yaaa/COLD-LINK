@@ -36,11 +36,18 @@ export function parseTrustProxy(rawValue) {
   return parts.length === 1 ? parts[0] : parts;
 }
 
+function extractDbNameFromUri(uri) {
+  const withoutQuery = String(uri || '').trim().split('?')[0];
+  const match = withoutQuery.match(/^mongodb(?:\+srv)?:\/\/[^/]+\/([^/?#]+)$/i);
+  return match ? match[1].trim() : '';
+}
+
 export function loadEnv() {
   const nodeEnv = process.env.NODE_ENV || 'development';
   const port = Number(process.env.PORT || 5000);
   const mongoUri = process.env.MONGODB_URI || '';
   const testMongoUri = process.env.TEST_MONGODB_URI || '';
+  let mongoDbName = process.env.MONGODB_DB_NAME ? String(process.env.MONGODB_DB_NAME).trim() : '';
   const jwtSecret = process.env.JWT_SECRET || (nodeEnv === 'production' ? '' : EPHEMERAL_DEV_SECRET);
   const jwtExpiresIn = process.env.JWT_EXPIRES_IN || '7d';
   const corsOrigins = (process.env.CORS_ORIGIN || 'http://localhost:5173,http://localhost:8000')
@@ -96,6 +103,14 @@ export function loadEnv() {
     if (!jwtSecret || jwtSecret.length < 32) {
       throw new Error('JWT_SECRET must be at least 32 characters in production.');
     }
+    const uriDb = extractDbNameFromUri(mongoUri);
+    const effectiveProdDb = mongoDbName || uriDb || 'coldlink_prod';
+    if (effectiveProdDb === 'coldlink_dev' || effectiveProdDb === 'coldlink_test' || effectiveProdDb === 'test') {
+      throw new Error('Production database cannot point to coldlink_dev, coldlink_test, or test.');
+    }
+    if (!mongoDbName && !uriDb) {
+      mongoDbName = 'coldlink_prod';
+    }
   }
 
   return {
@@ -103,6 +118,7 @@ export function loadEnv() {
     port,
     mongoUri,
     testMongoUri,
+    mongoDbName,
     jwtSecret,
     jwtExpiresIn,
     corsOrigins,

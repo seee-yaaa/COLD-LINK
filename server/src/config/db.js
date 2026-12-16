@@ -31,6 +31,7 @@ function sleep(ms) {
 export async function connectDB(uri = resolveMongoUri(), options = {}) {
   const {
     mongooseInstance = mongoose,
+    dbName = env.nodeEnv === 'test' ? '' : (env.mongoDbName || ''),
     maxRetries = env.dbMaxRetries ?? 3,
     retryDelayMs = 1000,
     serverSelectionTimeoutMS = env.dbConnectTimeoutMs ?? 5000,
@@ -50,11 +51,12 @@ export async function connectDB(uri = resolveMongoUri(), options = {}) {
       const conn = await mongooseInstance.connect(trimmedUri, {
         serverSelectionTimeoutMS,
         connectTimeoutMS,
-        socketTimeoutMS
+        socketTimeoutMS,
+        ...(dbName ? { dbName } : {})
       });
       const host = conn?.connection?.host || 'atlas-cluster';
-      const dbName = conn?.connection?.name || 'coldlink';
-      logger.info(`MongoDB connected (host: ${host}, db: ${dbName})`);
+      const connectedDbName = conn?.connection?.name || 'coldlink';
+      logger.info(`MongoDB connected (host: ${host}, db: ${connectedDbName})`);
       return conn;
     } catch (err) {
       lastError = err;
