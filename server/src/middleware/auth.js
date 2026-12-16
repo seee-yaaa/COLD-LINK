@@ -11,6 +11,7 @@ export function sanitizeUser(userDoc) {
     user_id: plain.user_id,
     name: plain.name,
     phone: plain.phone,
+    ...(plain.email ? { email: plain.email } : {}),
     role: plain.role,
     district: plain.district,
     createdAt: plain.createdAt,
@@ -45,7 +46,7 @@ export function createAuthMiddleware({
         throw new ApiError(401, 'Invalid session token.');
       }
 
-      if (payload?.jti && tokenStore.isRevoked(payload.jti)) {
+      if (payload?.jti && (await tokenStore.isRevoked(payload.jti))) {
         throw new ApiError(401, 'Session has been logged out.');
       }
 

@@ -188,7 +188,7 @@ export function createFacilityController({
       const saved = await FacilityModel.findOneAndUpdate(
         { _id: existing._id, owner_id: req.user.user_id },
         { $set: validated },
-        { new: true, runValidators: true, ...(session ? { session } : {}) }
+        { returnDocument: 'after', runValidators: true, ...(session ? { session } : {}) }
       );
       if (!saved) {
         throw new ApiError(409, 'Facility update conflicted with a concurrent modification.');

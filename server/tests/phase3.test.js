@@ -7,7 +7,9 @@ import {
   Availability,
   Truck,
   Booking,
-  Payment
+  Payment,
+  RevokedToken,
+  PasswordResetToken
 } from '../src/models/index.js';
 
 function oid() {
@@ -217,6 +219,19 @@ test('Booking schema preserves historical snapshots, validates dates/status, and
   });
   assert.equal(await getValidationError(historicalBooking), null);
 
+  const cancelledBooking = new Booking({
+    booking_id: 'BKG-CAN',
+    farmer: farmerOid,
+    user_id: 'FARM01',
+    availability_id: 'AVL-301',
+    crop: 'Onion',
+    quantity_tonnes: 10,
+    start_date: '2026-12-10',
+    end_date: '2026-12-12',
+    status: 'Cancelled'
+  });
+  assert.equal(await getValidationError(cancelledBooking), null);
+
   const invalidBooking = new Booking({
     booking_id: 'BKG-BAD',
     farmer: farmerOid,
@@ -226,7 +241,7 @@ test('Booking schema preserves historical snapshots, validates dates/status, and
     quantity_tonnes: 0,
     start_date: '2026-12-20',
     end_date: '2026-12-10',
-    status: 'Cancelled'
+    status: 'Archived'
   });
   const err = await getValidationError(invalidBooking);
   assert.ok(err?.errors?.quantity_tonnes);
@@ -268,4 +283,72 @@ test('Payment schema validates ObjectId refs, enums, amount >= 0, and unique boo
   assert.equal(hasIndex(Payment.schema, { payment_id: 1 }, { unique: true }), true);
   assert.equal(hasIndex(Payment.schema, { booking: 1 }, { unique: true }), true);
   assert.equal(hasIndex(Payment.schema, { booking_id: 1 }, { unique: true }), true);
+});
+
+test('RevokedToken schema enforces required fields, unique jti, and TTL index on expiresAt', async () => {
+  assert.equal(RevokedToken.collection.collectionName, 'revoked_tokens');
+  assert.equal(RevokedToken.schema.options.timestamps, true);
+
+  const valid = new RevokedToken({
+    jti: 'test-jti-123',
+    expiresAt: new Date(Date.now() + 3600_000)
+  });
+  assert.equal(await getValidationError(valid), null);
+
+  const missing = new RevokedToken({});
+  const err = await getValidationError(missing);
+  assert.ok(err?.errors?.jti);
+  assert.ok(err?.errors?.expiresAt);
+
+  assert.equal(hasIndex(RevokedToken.schema, { jti: 1 }, { unique: true }), true);
+  const ttlIndex = RevokedToken.schema.indexes().find(
+    ([spec, opts]) => spec.expiresAt === 1 && opts.expireAfterSeconds === 0
+  );
+  assert.ok(ttlIndex, 'Expected TTL index on expiresAt with expireAfterSeconds: 0');
+});
+
+test('User optional email sparse unique index & PasswordResetToken schema/TTL validation', async () => {
+  const emailIdx = User.schema.indexes().find(
+    ([spec, opts]) => spec.email === 1 && opts.unique === true && opts.sparse === true
+  );
+  assert.ok(emailIdx, 'Expected unique sparse index on User.email');
+
+  const userWithoutEmail = new User({
+    user_id: 'LEGACY01',
+    name: 'Legacy User',
+    phone: '9845000001',
+    role: 'Farmer',
+    district: 'Hubli',
+    password_hash: '$2a$10$abcdefghijklmnopqrstuv'
+  });
+  assert.equal(await getValidationError(userWithoutEmail), null);
+  assert.equal(userWithoutEmail.email, undefined);
+
+  const userBadEmail = new User({
+    user_id: 'EMAILBAD',
+    name: 'Bad Email User',
+    phone: '9845000002',
+    email: 'not-an-email',
+    role: 'Farmer',
+    district: 'Hubli',
+    password_hash: '$2a$10$abcdefghijklmnopqrstuv'
+  });
+  assert.ok((await getValidationError(userBadEmail))?.errors?.email);
+
+  assert.equal(PasswordResetToken.collection.collectionName, 'password_reset_tokens');
+  const resetDoc = new PasswordResetToken({
+    user: oid(),
+    user_id: 'FARM01',
+    token_hash: 'sha256-hash-hex',
+    expiresAt: new Date(Date.now() + 30 * 60_000)
+  });
+  assert.equal(await getValidationError(resetDoc), null);
+  assert.equal(resetDoc.usedAt, null);
+  assert.equal(resetDoc.toJSON().token_hash, undefined);
+
+  assert.equal(hasIndex(PasswordResetToken.schema, { token_hash: 1 }, { unique: true }), true);
+  const resetTtlIndex = PasswordResetToken.schema.indexes().find(
+    ([spec, opts]) => spec.expiresAt === 1 && opts.expireAfterSeconds === 0
+  );
+  assert.ok(resetTtlIndex, 'Expected TTL index on PasswordResetToken.expiresAt with expireAfterSeconds: 0');
 });

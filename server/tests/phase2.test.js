@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import EventEmitter from 'node:events';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
 import { connectDB, disconnectDB, getDbStatus, isDbConnected, redactMongoUri } from '../src/config/db.js';
+import { startServer } from '../src/server.js';
 
 function makeLogger() {
   const logs = { info: [], error: [] };
@@ -152,4 +154,77 @@ test('getDbStatus and GET /api/health report actual Mongoose connection status',
   assert.equal(resConnected.status, 200);
   assert.equal(resConnected.body.dbStatus, 'connected');
   assert.equal(resConnected.body.dbConnected, true);
+
+  const resReadyDisconnected = await request(defaultApp).get('/api/ready');
+  assert.equal(resReadyDisconnected.status, 503);
+
+  const resReadyConnected = await request(connectedApp).get('/api/ready');
+  assert.equal(resReadyConnected.status, 200);
+});
+
+test('startServer handles EADDRINUSE by disconnecting MongoDB and exiting cleanly', async () => {
+  const logger = makeLogger();
+  let disconnected = false;
+  let exitCode = null;
+  const fakeServer = new EventEmitter();
+  fakeServer.close = (cb) => cb && cb();
+
+  const started = await startServer({
+    config: { port: 5000, nodeEnv: 'test', mongoUri: 'mongodb://localhost/test' },
+    connect: async () => {},
+    disconnect: async () => {
+      disconnected = true;
+    },
+    appFactory: () => ({
+      listen(_port, _cb) {
+        return fakeServer;
+      }
+    }),
+    logger,
+    exit: (code) => {
+      exitCode = code;
+    },
+    registerSignals: false
+  });
+
+  assert.ok(started);
+  const err = Object.assign(new Error('listen EADDRINUSE'), { code: 'EADDRINUSE' });
+  fakeServer.emit('error', err);
+  await new Promise((r) => setTimeout(r, 20));
+
+  assert.equal(disconnected, true);
+  assert.equal(exitCode, 1);
+  assert.match(logger.logs.error.join(' '), /already in use \(EADDRINUSE\)/);
+});
+
+test('startServer graceful shutdown forces exit if close times out', async () => {
+  const logger = makeLogger();
+  let exitCode = null;
+  const fakeServer = new EventEmitter();
+  fakeServer.close = () => {
+    // Intentionally never invoke callback to simulate hung keep-alive sockets
+  };
+
+  const started = await startServer({
+    config: { port: 5000, nodeEnv: 'test', mongoUri: 'mongodb://localhost/test' },
+    connect: async () => {},
+    disconnect: async () => {},
+    appFactory: () => ({
+      listen(_port, _cb) {
+        return fakeServer;
+      }
+    }),
+    logger,
+    exit: (code) => {
+      exitCode = code;
+    },
+    shutdownTimeoutMs: 30,
+    registerSignals: false
+  });
+
+  await started.shutdown('SIGTERM', 0);
+  await new Promise((r) => setTimeout(r, 60));
+
+  assert.equal(exitCode, 1);
+  assert.match(logger.logs.error.join(' '), /timed out/);
 });

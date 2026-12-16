@@ -35,6 +35,7 @@ export function createBookingRouter({
   router.get('/my', requireAuth, requireRole('Farmer'), asyncHandler(controller.listMyBookings));
   router.get('/owner', requireAuth, requireRole('Owner'), asyncHandler(controller.listOwnerBookings));
   router.get('/:id', requireAuth, asyncHandler(controller.getBookingById));
+  router.post('/:id/cancel', requireAuth, requireRole('Farmer'), asyncHandler(controller.cancelBooking));
   router.post('/:id/confirm', requireAuth, requireRole('Owner'), asyncHandler(controller.confirmBooking));
   router.post('/:id/decline', requireAuth, requireRole('Owner'), asyncHandler(controller.declineBooking));
   router.post('/:id/complete', requireAuth, requireRole('Owner'), asyncHandler(controller.completeBooking));

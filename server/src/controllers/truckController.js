@@ -226,7 +226,7 @@ export function createTruckController({
           reserved_booking_id: null
         },
         { $set: validated },
-        { new: true, runValidators: true, ...(session ? { session } : {}) }
+        { returnDocument: 'after', runValidators: true, ...(session ? { session } : {}) }
       );
       if (!saved) {
         throw new ApiError(409, 'Truck could not be updated because it was concurrently reserved or modified.');
@@ -260,7 +260,7 @@ export function createTruckController({
           reserved_booking_id: null
         },
         { $set: { is_available: !existing.is_available } },
-        { new: true, ...(session ? { session } : {}) }
+        { returnDocument: 'after', ...(session ? { session } : {}) }
       );
       if (!saved) {
         throw new ApiError(409, 'Truck availability could not be changed due to a concurrent reservation.');

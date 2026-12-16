@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 
-export const BOOKING_STATUSES = ['Requested', 'Confirmed', 'Declined', 'Completed'];
+export const BOOKING_STATUSES = ['Requested', 'Confirmed', 'Declined', 'Completed', 'Cancelled'];
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 const truckSnapshotSchema = new mongoose.Schema(
@@ -96,7 +96,7 @@ const bookingSchema = new mongoose.Schema(
       required: true,
       enum: {
         values: BOOKING_STATUSES,
-        message: 'status must be Requested, Confirmed, Declined, or Completed'
+        message: 'status must be Requested, Confirmed, Declined, Completed, or Cancelled'
       },
       default: 'Requested'
     },

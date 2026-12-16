@@ -201,7 +201,7 @@ export function createBookingController({
           free_capacity_tonnes: { $gte: quantity_tonnes }
         },
         { $inc: { free_capacity_tonnes: -quantity_tonnes } },
-        { new: true, ...(session ? { session } : {}) }
+        { returnDocument: 'after', ...(session ? { session } : {}) }
       );
       if (!updatedSlot) {
         throw new ApiError(
@@ -432,7 +432,7 @@ export function createBookingController({
         const slot = await AvailabilityModel.findOneAndUpdate(
           { ...slotLookup, free_capacity_tonnes: { $gte: Number(booking.quantity_tonnes) } },
           { $inc: { free_capacity_tonnes: -Number(booking.quantity_tonnes) } },
-          { new: true, ...(session ? { session } : {}) }
+          { returnDocument: 'after', ...(session ? { session } : {}) }
         );
         if (!slot) {
           throw new ApiError(409, 'Insufficient free capacity to confirm this booking.');
@@ -444,7 +444,7 @@ export function createBookingController({
         const confirmed = await BookingModel.findOneAndUpdate(
           { _id: booking._id, status: 'Requested' },
           { $set: { status: 'Confirmed', capacity_deducted: true } },
-          { new: true, ...(session ? { session } : {}) }
+          { returnDocument: 'after', ...(session ? { session } : {}) }
         );
         if (!confirmed) {
           throw new ApiError(409, 'Booking was concurrently confirmed or modified.');
@@ -467,6 +467,80 @@ export function createBookingController({
     res.status(200).json({ ok: true, status: result.status, booking: toPlain(result) });
   }
 
+  async function releaseRequestedBooking({
+    booking,
+    targetStatus,
+    extraFilter = {},
+    conflictMessage,
+    session
+  }) {
+    // Atomic conditional transition guarantees capacity and truck are never restored twice
+    const updatedBooking = await BookingModel.findOneAndUpdate(
+      { _id: booking._id, status: 'Requested', ...extraFilter },
+      {
+        $set: {
+          status: targetStatus,
+          capacity_deducted: false,
+          truck_reserved: false
+        }
+      },
+      { returnDocument: 'after', ...(session ? { session } : {}) }
+    );
+    if (!updatedBooking) {
+      throw new ApiError(409, conflictMessage);
+    }
+
+    let restoredCapacity = false;
+    try {
+      if (booking.capacity_deducted) {
+        const slotLookup = booking.availability
+          ? { _id: booking.availability }
+          : { availability_id: booking.availability_id };
+        await AvailabilityModel.findOneAndUpdate(
+          slotLookup,
+          { $inc: { free_capacity_tonnes: Number(booking.quantity_tonnes) } },
+          { returnDocument: 'after', ...(session ? { session } : {}) }
+        );
+        restoredCapacity = true;
+      }
+
+      if (booking.truck_reserved && (booking.truck || booking.truck_id)) {
+        await releaseTruckReservation({
+          truckObjectId: booking.truck,
+          truckId: booking.truck_id,
+          bookingId: booking.booking_id,
+          TruckModel,
+          session
+        });
+      }
+    } catch (err) {
+      if (!session) {
+        await BookingModel.findOneAndUpdate(
+          { _id: booking._id },
+          {
+            $set: {
+              status: 'Requested',
+              capacity_deducted: Boolean(booking.capacity_deducted),
+              truck_reserved: Boolean(booking.truck_reserved)
+            }
+          }
+        );
+        if (restoredCapacity) {
+          const slotLookup = booking.availability
+            ? { _id: booking.availability }
+            : { availability_id: booking.availability_id };
+          await AvailabilityModel.findOneAndUpdate(
+            slotLookup,
+            { $inc: { free_capacity_tonnes: -Number(booking.quantity_tonnes) } }
+          );
+        }
+      }
+      throw err;
+    }
+
+    return updatedBooking;
+  }
+
   async function declineBooking(req, res) {
     const lookup = buildBookingLookup(req.params.id);
 
@@ -486,71 +560,42 @@ export function createBookingController({
         throw new ApiError(409, `Cannot decline a booking in '${booking.status}' state.`);
       }
 
-      // Atomic conditional transition guarantees capacity/truck are never restored twice
-      const declined = await BookingModel.findOneAndUpdate(
-        { _id: booking._id, status: 'Requested' },
-        {
-          $set: {
-            status: 'Declined',
-            capacity_deducted: false,
-            truck_reserved: false
-          }
-        },
-        { new: true, ...(session ? { session } : {}) }
-      );
-      if (!declined) {
-        throw new ApiError(409, 'Booking was concurrently updated or already declined.');
+      return releaseRequestedBooking({
+        booking,
+        targetStatus: 'Declined',
+        conflictMessage: 'Booking was concurrently updated or already declined.',
+        session
+      });
+    });
+
+    res.status(200).json({ ok: true, status: result.status, booking: toPlain(result) });
+  }
+
+  async function cancelBooking(req, res) {
+    const lookup = buildBookingLookup(req.params.id);
+
+    const result = await runTx(async (session) => {
+      const opts = session ? { session } : undefined;
+      const booking = await BookingModel.findOne(lookup, null, opts);
+      if (!booking) {
+        throw new ApiError(404, 'Booking not found.');
       }
 
-      let restoredCapacity = false;
-      try {
-        if (booking.capacity_deducted) {
-          const slotLookup = booking.availability
-            ? { _id: booking.availability }
-            : { availability_id: booking.availability_id };
-          await AvailabilityModel.findOneAndUpdate(
-            slotLookup,
-            { $inc: { free_capacity_tonnes: Number(booking.quantity_tonnes) } },
-            { new: true, ...(session ? { session } : {}) }
-          );
-          restoredCapacity = true;
-        }
-
-        if (booking.truck_reserved && (booking.truck || booking.truck_id)) {
-          await releaseTruckReservation({
-            truckObjectId: booking.truck,
-            truckId: booking.truck_id,
-            bookingId: booking.booking_id,
-            TruckModel,
-            session
-          });
-        }
-      } catch (err) {
-        if (!session) {
-          await BookingModel.findOneAndUpdate(
-            { _id: booking._id },
-            {
-              $set: {
-                status: 'Requested',
-                capacity_deducted: Boolean(booking.capacity_deducted),
-                truck_reserved: Boolean(booking.truck_reserved)
-              }
-            }
-          );
-          if (restoredCapacity) {
-            const slotLookup = booking.availability
-              ? { _id: booking.availability }
-              : { availability_id: booking.availability_id };
-            await AvailabilityModel.findOneAndUpdate(
-              slotLookup,
-              { $inc: { free_capacity_tonnes: -Number(booking.quantity_tonnes) } }
-            );
-          }
-        }
-        throw err;
+      if (booking.user_id !== req.user.user_id) {
+        throw new ApiError(403, 'You can only cancel your own bookings.');
       }
 
-      return declined;
+      if (booking.status !== 'Requested') {
+        throw new ApiError(409, `Cannot cancel a booking in '${booking.status}' state.`);
+      }
+
+      return releaseRequestedBooking({
+        booking,
+        targetStatus: 'Cancelled',
+        extraFilter: { user_id: req.user.user_id },
+        conflictMessage: 'Booking was concurrently updated or already cancelled.',
+        session
+      });
     });
 
     res.status(200).json({ ok: true, status: result.status, booking: toPlain(result) });
@@ -585,7 +630,7 @@ export function createBookingController({
       const completed = await BookingModel.findOneAndUpdate(
         { _id: booking._id, status: 'Confirmed' },
         { $set: { status: 'Completed', truck_reserved: false } },
-        { new: true, ...(session ? { session } : {}) }
+        { returnDocument: 'after', ...(session ? { session } : {}) }
       );
       if (!completed) {
         throw new ApiError(409, 'Booking was concurrently completed or modified.');
@@ -666,6 +711,7 @@ export function createBookingController({
     listOwnerBookings,
     getOwnerDashboard,
     getBookingById,
+    cancelBooking,
     confirmBooking,
     declineBooking,
     completeBooking

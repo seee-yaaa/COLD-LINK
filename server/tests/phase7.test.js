@@ -608,3 +608,70 @@ test('Transaction rollback leaves zero partial changes when truck reservation or
   assert.equal(models.TruckModel.rows[0].reserved_by_booking, null);
   assert.equal(models.BookingModel.rows.length, 0);
 });
+
+test('Farmer booking cancellation enforces ownership/state, restores capacity, and prevents duplicate cancellation', async () => {
+  const { app, tokens, slot, truck, models } = await setupHarness();
+
+  const bkgRes = await request(app).post('/api/bookings').set('Authorization', `Bearer ${tokens.farmer1}`).send({
+    availability_id: slot.availability_id,
+    truck_id: truck.truck_id,
+    crop: 'Onion',
+    quantity_tonnes: 20,
+    start_date: '2026-12-05',
+    end_date: '2026-12-10'
+  });
+  assert.equal(bkgRes.status, 201);
+  const bkgId = bkgRes.body.booking.booking_id;
+  assert.equal(models.AvailabilityModel.rows[0].free_capacity_tonnes, 80);
+  assert.equal(models.TruckModel.rows[0].is_available, false);
+
+  // Another farmer or owner cannot cancel farmer1's booking -> 403
+  assert.equal(
+    (await request(app).post(`/api/bookings/${bkgId}/cancel`).set('Authorization', `Bearer ${tokens.farmer2}`)).status,
+    403
+  );
+  assert.equal(
+    (await request(app).post(`/api/bookings/${bkgId}/cancel`).set('Authorization', `Bearer ${tokens.owner1}`)).status,
+    403
+  );
+
+  // Concurrent cancel attempts: only 1 succeeds (200), duplicate fails (409), capacity restored once to 100
+  const [c1, c2] = await Promise.all([
+    request(app).post(`/api/bookings/${bkgId}/cancel`).set('Authorization', `Bearer ${tokens.farmer1}`),
+    request(app).post(`/api/bookings/${bkgId}/cancel`).set('Authorization', `Bearer ${tokens.farmer1}`)
+  ]);
+  assert.deepEqual([c1.status, c2.status].sort(), [200, 409]);
+  assert.equal(models.AvailabilityModel.rows[0].free_capacity_tonnes, 100);
+  assert.equal(models.TruckModel.rows[0].is_available, true);
+  assert.equal(models.TruckModel.rows[0].reserved_by_booking, null);
+  assert.equal(models.BookingModel.rows[0].status, 'Cancelled');
+  assert.equal(models.BookingModel.rows[0].capacity_deducted, false);
+
+  // Owner cannot confirm or decline after Cancelled -> 409
+  assert.equal(
+    (await request(app).post(`/api/bookings/${bkgId}/confirm`).set('Authorization', `Bearer ${tokens.owner1}`)).status,
+    409
+  );
+  assert.equal(
+    (await request(app).post(`/api/bookings/${bkgId}/decline`).set('Authorization', `Bearer ${tokens.owner1}`)).status,
+    409
+  );
+
+  // Confirmed booking cannot be cancelled by Farmer -> 409
+  const bkg2Res = await request(app).post('/api/bookings').set('Authorization', `Bearer ${tokens.farmer1}`).send({
+    availability_id: slot.availability_id,
+    crop: 'Potato',
+    quantity_tonnes: 15,
+    start_date: '2026-12-12',
+    end_date: '2026-12-15'
+  });
+  const bkg2Id = bkg2Res.body.booking.booking_id;
+  assert.equal(
+    (await request(app).post(`/api/bookings/${bkg2Id}/confirm`).set('Authorization', `Bearer ${tokens.owner1}`)).status,
+    200
+  );
+  assert.equal(
+    (await request(app).post(`/api/bookings/${bkg2Id}/cancel`).set('Authorization', `Bearer ${tokens.farmer1}`)).status,
+    409
+  );
+});

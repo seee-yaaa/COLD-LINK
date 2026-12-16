@@ -325,26 +325,39 @@ test('Farmer and Owner payment listings and detail endpoints preserve historical
   assert.equal(missingDetail.status, 404);
 });
 
-test('Payment validates method, missing/incorrect amount, and rejects non-completed bookings', async () => {
+test('Payment validates method, sensitive input, missing/incorrect amount, and rejects non-completed bookings', async () => {
   const { app, tokens, slot, paymentId, models } = await setupHarness();
 
-  // Invalid payment method -> 400
+  // Invalid / non-pilot payment method -> 400
   const badMethod = await request(app)
-    .post(`/api/payments/${paymentId}/pay`)
+    .post(`/api/payments/${paymentId}/report`)
     .set('Authorization', `Bearer ${tokens.farmer1}`)
-    .send({ payment_method: 'Crypto', amount: 7000 });
+    .send({ payment_method: 'Card', amount: 7000 });
   assert.equal(badMethod.status, 400);
+
+  // Sensitive PIN / Card PAN patterns -> 400
+  const pinRef = await request(app)
+    .post(`/api/payments/${paymentId}/report`)
+    .set('Authorization', `Bearer ${tokens.farmer1}`)
+    .send({ payment_method: 'UPI', amount: 7000, payment_reference: 'upi pin 1234' });
+  assert.equal(pinRef.status, 400);
+
+  const cardDigitsRef = await request(app)
+    .post(`/api/payments/${paymentId}/report`)
+    .set('Authorization', `Bearer ${tokens.farmer1}`)
+    .send({ payment_method: 'UPI', amount: 7000, payment_reference: '4111222233334444' });
+  assert.equal(cardDigitsRef.status, 400);
 
   // Missing amount -> 400
   const missingAmt = await request(app)
-    .post(`/api/payments/${paymentId}/pay`)
+    .post(`/api/payments/${paymentId}/report`)
     .set('Authorization', `Bearer ${tokens.farmer1}`)
     .send({ payment_method: 'UPI' });
   assert.equal(missingAmt.status, 400);
 
   // Incorrect amount -> 400
   const wrongAmt = await request(app)
-    .post(`/api/payments/${paymentId}/pay`)
+    .post(`/api/payments/${paymentId}/report`)
     .set('Authorization', `Bearer ${tokens.farmer1}`)
     .send({ payment_method: 'UPI', amount: 500 });
   assert.equal(wrongAmt.status, 400);
@@ -377,57 +390,174 @@ test('Payment validates method, missing/incorrect amount, and rejects non-comple
   });
 
   const payNonCompleted = await request(app)
-    .post(`/api/payments/${orphanPay.payment_id}/pay`)
+    .post(`/api/payments/${orphanPay.payment_id}/report`)
     .set('Authorization', `Bearer ${tokens.farmer1}`)
     .send({ payment_method: 'Cash', amount: 1400 });
   assert.equal(payNonCompleted.status, 409);
   assert.match(payNonCompleted.body.error, /Completed/);
 });
 
-test('Successful payment recording preserves payment_method & payment_date and blocks duplicate payments', async () => {
+test('Farmer reports Cash/UPI payment as Reported and cannot self-verify; only facility Owner marks Paid', async () => {
   const { app, tokens, paymentId } = await setupHarness();
 
-  const payRes = await request(app)
+  // Client spoof of payment_status: 'Paid' on /pay alias or /report must stay 'Reported'
+  const reportRes = await request(app)
     .post(`/api/payments/${paymentId}/pay`)
     .set('Authorization', `Bearer ${tokens.farmer1}`)
     .send({
-      payment_method: 'Card',
+      payment_method: 'UPI',
       amount: 7000,
+      payment_reference: 'UTR412345678901',
       user_id: 'FARM02',
-      payment_status: 'Pending'
+      payment_status: 'Paid'
     });
 
-  assert.equal(payRes.status, 200);
-  assert.equal(payRes.body.payment.payment_status, 'Paid');
-  assert.equal(payRes.body.payment.payment_method, 'Card');
-  assert.match(payRes.body.payment.payment_date, /^\d{4}-\d{2}-\d{2}$/);
-  assert.equal(payRes.body.payment.amount, 7000);
-  assert.equal(payRes.body.payment.user_id, 'FARM01');
+  assert.equal(reportRes.status, 200);
+  assert.equal(reportRes.body.payment.payment_status, 'Reported');
+  assert.equal(reportRes.body.payment.payment_method, 'UPI');
+  assert.equal(reportRes.body.payment.reported_amount, 7000);
+  assert.equal(reportRes.body.payment.payment_reference, 'UTR412345678901');
+  assert.equal(reportRes.body.payment.reported_by, 'FARM01');
+  assert.equal(reportRes.body.payment.payment_date, null);
+  assert.equal(reportRes.body.payment.user_id, 'FARM01');
+  assert.equal(reportRes.body.payment.settlement_history.length, 1);
 
-  // Duplicate payment attempt -> 409
-  const dupPay = await request(app)
-    .post(`/api/payments/${paymentId}/pay`)
+  // Duplicate farmer report while Reported -> 409
+  const dupReport = await request(app)
+    .post(`/api/payments/${paymentId}/report`)
     .set('Authorization', `Bearer ${tokens.farmer1}`)
-    .send({ payment_method: 'UPI', amount: 7000 });
-  assert.equal(dupPay.status, 409);
-  assert.match(dupPay.body.error, /already been paid/);
+    .send({ payment_method: 'Cash', amount: 7000 });
+  assert.equal(dupReport.status, 409);
+  assert.match(dupReport.body.error, /pending owner verification/i);
+
+  // Farmer and other Owners cannot verify or reject
+  assert.equal(
+    (await request(app).post(`/api/payments/${paymentId}/verify`).set('Authorization', `Bearer ${tokens.farmer1}`)).status,
+    403
+  );
+  assert.equal(
+    (await request(app).post(`/api/payments/${paymentId}/verify`).set('Authorization', `Bearer ${tokens.owner2}`)).status,
+    403
+  );
+  assert.equal(
+    (
+      await request(app)
+        .post(`/api/payments/${paymentId}/reject`)
+        .set('Authorization', `Bearer ${tokens.owner2}`)
+        .send({ reason: 'Not my facility' })
+    ).status,
+    403
+  );
+
+  // Facility owner filters pending reports via ?status=Reported
+  const pendingFilter = await request(app)
+    .get('/api/payments/owner?status=Reported')
+    .set('Authorization', `Bearer ${tokens.owner1}`);
+  assert.equal(pendingFilter.status, 200);
+  assert.equal(pendingFilter.body.bills.length, 1);
+
+  // Facility owner verifies -> Paid with audit trail
+  const verifyRes = await request(app)
+    .post(`/api/payments/${paymentId}/verify`)
+    .set('Authorization', `Bearer ${tokens.owner1}`);
+  assert.equal(verifyRes.status, 200);
+  assert.equal(verifyRes.body.payment.payment_status, 'Paid');
+  assert.match(verifyRes.body.payment.payment_date, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(verifyRes.body.payment.verified_by, 'OWN01');
+  assert.equal(verifyRes.body.payment.verification_result, 'Approved');
+  assert.equal(verifyRes.body.payment.settlement_history.length, 2);
+
+  // Duplicate verify -> 409; farmer report after Paid -> 409
+  assert.equal(
+    (await request(app).post(`/api/payments/${paymentId}/verify`).set('Authorization', `Bearer ${tokens.owner1}`)).status,
+    409
+  );
+  assert.equal(
+    (
+      await request(app)
+        .post(`/api/payments/${paymentId}/report`)
+        .set('Authorization', `Bearer ${tokens.farmer1}`)
+        .send({ payment_method: 'Cash', amount: 7000 })
+    ).status,
+    409
+  );
 });
 
-test('Concurrent payment attempts allow only one success and reject the duplicate', async () => {
+test('Owner rejection requires reason, preserves audit history, and allows farmer re-reporting', async () => {
   const { app, tokens, paymentId } = await setupHarness();
 
-  const [p1, p2] = await Promise.all([
+  await request(app)
+    .post(`/api/payments/${paymentId}/report`)
+    .set('Authorization', `Bearer ${tokens.farmer1}`)
+    .send({ payment_method: 'UPI', amount: 7000, payment_reference: 'UTR-WRONG-01' });
+
+  // Missing/too short reason -> 400
+  const shortReason = await request(app)
+    .post(`/api/payments/${paymentId}/reject`)
+    .set('Authorization', `Bearer ${tokens.owner1}`)
+    .send({ reason: 'no' });
+  assert.equal(shortReason.status, 400);
+
+  const rejectRes = await request(app)
+    .post(`/api/payments/${paymentId}/reject`)
+    .set('Authorization', `Bearer ${tokens.owner1}`)
+    .send({ reason: 'UPI UTR not found in bank statement' });
+  assert.equal(rejectRes.status, 200);
+  assert.equal(rejectRes.body.payment.payment_status, 'Rejected');
+  assert.equal(rejectRes.body.payment.verification_result, 'Rejected');
+  assert.equal(rejectRes.body.payment.rejection_reason, 'UPI UTR not found in bank statement');
+  assert.equal(rejectRes.body.payment.verified_by, 'OWN01');
+  assert.equal(rejectRes.body.payment.payment_date, null);
+
+  // Rejecting again while Rejected -> 409
+  const dupReject = await request(app)
+    .post(`/api/payments/${paymentId}/reject`)
+    .set('Authorization', `Bearer ${tokens.owner1}`)
+    .send({ reason: 'Duplicate reject attempt' });
+  assert.equal(dupReject.status, 409);
+
+  // Farmer can re-report via Cash or updated UPI reference
+  const reReport = await request(app)
+    .post(`/api/payments/${paymentId}/report`)
+    .set('Authorization', `Bearer ${tokens.farmer1}`)
+    .send({ payment_method: 'Cash', amount: 7000, payment_reference: 'Paid cash at gate' });
+  assert.equal(reReport.status, 200);
+  assert.equal(reReport.body.payment.payment_status, 'Reported');
+  assert.equal(reReport.body.payment.rejection_reason, '');
+  assert.equal(reReport.body.payment.settlement_history.length, 3);
+
+  const verifyFinal = await request(app)
+    .post(`/api/payments/${paymentId}/verify`)
+    .set('Authorization', `Bearer ${tokens.owner1}`);
+  assert.equal(verifyFinal.status, 200);
+  assert.equal(verifyFinal.body.payment.payment_status, 'Paid');
+  assert.equal(verifyFinal.body.payment.settlement_history.length, 4);
+});
+
+test('Concurrent payment reporting and concurrent owner verification allow only one success each', async () => {
+  const { app, tokens, paymentId } = await setupHarness();
+
+  const [r1, r2] = await Promise.all([
     request(app)
-      .post(`/api/payments/${paymentId}/pay`)
+      .post(`/api/payments/${paymentId}/report`)
       .set('Authorization', `Bearer ${tokens.farmer1}`)
       .send({ payment_method: 'UPI', amount: 7000 }),
     request(app)
-      .post(`/api/payments/${paymentId}/pay`)
+      .post(`/api/payments/${paymentId}/report`)
       .set('Authorization', `Bearer ${tokens.farmer1}`)
       .send({ payment_method: 'Cash', amount: 7000 })
   ]);
+  assert.deepEqual([r1.status, r2.status].sort(), [200, 409]);
 
-  assert.deepEqual([p1.status, p2.status].sort(), [200, 409]);
+  const [v1, v2] = await Promise.all([
+    request(app)
+      .post(`/api/payments/${paymentId}/verify`)
+      .set('Authorization', `Bearer ${tokens.owner1}`),
+    request(app)
+      .post(`/api/payments/${paymentId}/verify`)
+      .set('Authorization', `Bearer ${tokens.owner1}`)
+  ]);
+  assert.deepEqual([v1.status, v2.status].sort(), [200, 409]);
 
   const check = await request(app)
     .get(`/api/payments/${paymentId}`)

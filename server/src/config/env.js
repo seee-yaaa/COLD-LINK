@@ -12,6 +12,30 @@ dotenv.config({ path: path.join(SERVER_ROOT, '.env') });
 // Ephemeral per-process fallback secret for local dev/test when JWT_SECRET is unset (never a hardcoded literal)
 const EPHEMERAL_DEV_SECRET = crypto.randomBytes(32).toString('hex');
 
+export function parseTrustProxy(rawValue) {
+  if (rawValue === undefined || rawValue === null) {
+    return false;
+  }
+  const trimmed = String(rawValue).trim();
+  if (!trimmed || trimmed.toLowerCase() === 'false') {
+    return false;
+  }
+  if (trimmed.toLowerCase() === 'true' || trimmed === '*') {
+    throw new Error(
+      'TRUST_PROXY cannot be "true" or "*"; configure a non-negative hop count (e.g. 1) or explicit trusted proxy IP/subnet.'
+    );
+  }
+  if (/^\d+$/.test(trimmed)) {
+    const hops = Number(trimmed);
+    return hops === 0 ? false : hops;
+  }
+  const parts = trimmed
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return parts.length === 1 ? parts[0] : parts;
+}
+
 export function loadEnv() {
   const nodeEnv = process.env.NODE_ENV || 'development';
   const port = Number(process.env.PORT || 5000);
@@ -23,15 +47,28 @@ export function loadEnv() {
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
+  const trustProxy = parseTrustProxy(process.env.TRUST_PROXY);
 
+  // Demo reset must never be enabled in production, even if ALLOW_DEMO_RESET=true is left in .env
   const allowDemoReset =
-    process.env.ALLOW_DEMO_RESET !== undefined
-      ? process.env.ALLOW_DEMO_RESET === 'true'
-      : nodeEnv !== 'production';
+    nodeEnv === 'production'
+      ? false
+      : process.env.ALLOW_DEMO_RESET !== undefined
+        ? process.env.ALLOW_DEMO_RESET === 'true'
+        : true;
 
   const demoOtp = process.env.DEMO_OTP ? String(process.env.DEMO_OTP).trim() : '';
   const dbConnectTimeoutMs = Number(process.env.DB_CONNECT_TIMEOUT_MS || 5000);
   const dbMaxRetries = Number(process.env.DB_MAX_RETRIES || 3);
+  const apiRateLimitWindowMs = Number(process.env.API_RATE_LIMIT_WINDOW_MS || 15 * 60 * 1000);
+  const apiRateLimitMax = Number(process.env.API_RATE_LIMIT_MAX || 120);
+  const serveClient = process.env.SERVE_CLIENT === 'true';
+  const clientUrl = (process.env.CLIENT_URL || 'http://localhost:5173').trim();
+  const emailProvider = (process.env.EMAIL_PROVIDER || 'disabled').trim().toLowerCase();
+  const emailFrom = (process.env.EMAIL_FROM || 'ColdLink <no-reply@coldlink.local>').trim();
+  const resendApiKey = process.env.RESEND_API_KEY ? String(process.env.RESEND_API_KEY).trim() : '';
+  const emailWebhookUrl = process.env.EMAIL_WEBHOOK_URL ? String(process.env.EMAIL_WEBHOOK_URL).trim() : '';
+  const resetTokenTtlMinutes = Number(process.env.RESET_TOKEN_TTL_MINUTES || 30);
 
   if (Number.isNaN(port) || port <= 0) {
     throw new Error('PORT must be a positive number.');
@@ -41,6 +78,15 @@ export function loadEnv() {
   }
   if (Number.isNaN(dbMaxRetries) || dbMaxRetries < 1) {
     throw new Error('DB_MAX_RETRIES must be at least 1.');
+  }
+  if (Number.isNaN(apiRateLimitWindowMs) || apiRateLimitWindowMs <= 0) {
+    throw new Error('API_RATE_LIMIT_WINDOW_MS must be a positive number.');
+  }
+  if (Number.isNaN(apiRateLimitMax) || apiRateLimitMax <= 0) {
+    throw new Error('API_RATE_LIMIT_MAX must be a positive number.');
+  }
+  if (Number.isNaN(resetTokenTtlMinutes) || resetTokenTtlMinutes <= 0) {
+    throw new Error('RESET_TOKEN_TTL_MINUTES must be a positive number.');
   }
 
   if (nodeEnv === 'production') {
@@ -60,10 +106,20 @@ export function loadEnv() {
     jwtSecret,
     jwtExpiresIn,
     corsOrigins,
+    trustProxy,
     allowDemoReset,
     demoOtp,
     dbConnectTimeoutMs,
-    dbMaxRetries
+    dbMaxRetries,
+    apiRateLimitWindowMs,
+    apiRateLimitMax,
+    serveClient,
+    clientUrl,
+    emailProvider,
+    emailFrom,
+    resendApiKey,
+    emailWebhookUrl,
+    resetTokenTtlMinutes
   };
 }
 

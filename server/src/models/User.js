@@ -20,6 +20,12 @@ const userSchema = new mongoose.Schema(
       required: [true, 'phone is required'],
       trim: true
     },
+    email: {
+      type: String,
+      trim: true,
+      lowercase: true,
+      match: [/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'email must be a valid email address']
+    },
     role: {
       type: String,
       required: [true, 'role is required'],
@@ -54,6 +60,7 @@ const userSchema = new mongoose.Schema(
 
 userSchema.index({ user_id: 1 }, { unique: true });
 userSchema.index({ phone: 1 }, { unique: true });
+userSchema.index({ email: 1 }, { unique: true, sparse: true });
 userSchema.index({ role: 1 });
 
 export const User = mongoose.models.User || mongoose.model('User', userSchema);

@@ -15,8 +15,11 @@ import {
   Availability,
   Truck,
   Booking,
-  Payment
+  Payment,
+  RevokedToken,
+  PasswordResetToken
 } from '../src/models/index.js';
+import { createTokenBlacklist } from '../src/utils/tokenBlacklist.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -29,6 +32,8 @@ const SKIP_REASON = LIVE_TEST_URI
 
 async function cleanTestCollections() {
   await Promise.all([
+    PasswordResetToken.deleteMany({}),
+    RevokedToken.deleteMany({}),
     Payment.deleteMany({}),
     Booking.deleteMany({}),
     Truck.deleteMany({}),
@@ -53,7 +58,17 @@ test(
       assert.ok(dbName && dbName !== 'coldlink' && dbName !== 'coldlink_prod', `Unsafe DB target: ${dbName}`);
       assert.equal(getDbStatus(), 'connected');
 
-      const app = createApp();
+      const sentResetEmails = [];
+      const app = createApp({
+        authDeps: {
+          emailService: {
+            async sendPasswordResetEmail(payload) {
+              sentResetEmails.push(payload);
+              return { delivered: true, provider: 'integration-capture' };
+            }
+          }
+        }
+      });
       const health = await request(app).get('/api/health');
       assert.equal(health.status, 200);
       assert.equal(health.body.dbStatus, 'connected');
@@ -65,7 +80,8 @@ test(
         Availability.syncIndexes(),
         Truck.syncIndexes(),
         Booking.syncIndexes(),
-        Payment.syncIndexes()
+        Payment.syncIndexes(),
+        RevokedToken.syncIndexes()
       ]);
 
       await cleanTestCollections();
@@ -127,14 +143,14 @@ test(
         .set('Authorization', `Bearer ${trn1.body.token}`)
         .send({
           truck_id: 'KA-99-IT-1001',
-          capacity_tonnes: 30,
+          capacity_tonnes: 35,
           route_from: 'Hubli',
           route_to: 'Bengaluru',
           contact_number: '9111111104'
         });
       assert.equal(trkRes.status, 201);
 
-      // 3. Transaction rollback when truck is undersized (capacity 30 < qty 40): slot capacity remains 60
+      // 3. Transaction rollback when truck is undersized (capacity 35 < qty 40): slot capacity remains 60
       const failedRollback = await request(app)
         .post('/api/bookings')
         .set('Authorization', `Bearer ${farmer1.body.token}`)
@@ -216,17 +232,128 @@ test(
       assert.equal(releasedTruck.is_available, true);
       assert.equal(releasedTruck.reserved_by_booking, null);
 
-      const [p1, p2] = await Promise.all([
+      // Concurrent Cash/UPI reporting (Farmer) -> Reported, followed by Owner concurrent verification -> Paid
+      const [r1, r2] = await Promise.all([
         request(app)
-          .post(`/api/payments/${completed.body.payment_id}/pay`)
+          .post(`/api/payments/${completed.body.payment_id}/report`)
           .set('Authorization', `Bearer ${winnerToken}`)
-          .send({ payment_method: 'UPI', amount: completed.body.amount }),
+          .send({ payment_method: 'UPI', amount: completed.body.amount, payment_reference: 'UTR998877665544' }),
         request(app)
-          .post(`/api/payments/${completed.body.payment_id}/pay`)
+          .post(`/api/payments/${completed.body.payment_id}/report`)
           .set('Authorization', `Bearer ${winnerToken}`)
           .send({ payment_method: 'Cash', amount: completed.body.amount })
       ]);
-      assert.deepEqual([p1.status, p2.status].sort(), [200, 409]);
+      assert.deepEqual([r1.status, r2.status].sort(), [200, 409]);
+
+      // Reject first -> re-report -> concurrent verify -> Paid
+      const rejRes = await request(app)
+        .post(`/api/payments/${completed.body.payment_id}/reject`)
+        .set('Authorization', `Bearer ${owner1.body.token}`)
+        .send({ reason: 'Please double-check UTR digit' });
+      assert.equal(rejRes.status, 200);
+      assert.equal(rejRes.body.payment.payment_status, 'Rejected');
+
+      const reRep = await request(app)
+        .post(`/api/payments/${completed.body.payment_id}/report`)
+        .set('Authorization', `Bearer ${winnerToken}`)
+        .send({ payment_method: 'Cash', amount: completed.body.amount, payment_reference: 'Paid cash receipt #12' });
+      assert.equal(reRep.status, 200);
+      assert.equal(reRep.body.payment.payment_status, 'Reported');
+
+      const [v1, v2] = await Promise.all([
+        request(app)
+          .post(`/api/payments/${completed.body.payment_id}/verify`)
+          .set('Authorization', `Bearer ${owner1.body.token}`),
+        request(app)
+          .post(`/api/payments/${completed.body.payment_id}/verify`)
+          .set('Authorization', `Bearer ${owner1.body.token}`)
+      ]);
+      assert.deepEqual([v1.status, v2.status].sort(), [200, 409]);
+      const paidDoc = await Payment.findOne({ payment_id: completed.body.payment_id });
+      assert.equal(paidDoc.payment_status, 'Paid');
+      assert.equal(paidDoc.verified_by, 'ITOWN1');
+      assert.equal(paidDoc.verification_result, 'Approved');
+
+      // 6b. Live Farmer booking cancellation & concurrent duplicate cancel guard
+      const bCancelRes = await request(app)
+        .post('/api/bookings')
+        .set('Authorization', `Bearer ${farmer2.body.token}`)
+        .send({
+          availability_id: slot.availability_id,
+          truck_id: 'KA-99-IT-1001',
+          crop: 'Potato',
+          quantity_tonnes: 10,
+          start_date: '2026-12-16',
+          end_date: '2026-12-18'
+        });
+      assert.equal(bCancelRes.status, 201);
+      assert.equal((await Availability.findOne({ availability_id: slot.availability_id })).free_capacity_tonnes, 15);
+      const [can1, can2] = await Promise.all([
+        request(app).post(`/api/bookings/${bCancelRes.body.booking.booking_id}/cancel`).set('Authorization', `Bearer ${farmer2.body.token}`),
+        request(app).post(`/api/bookings/${bCancelRes.body.booking.booking_id}/cancel`).set('Authorization', `Bearer ${farmer2.body.token}`)
+      ]);
+      assert.deepEqual([can1.status, can2.status].sort(), [200, 409]);
+      assert.equal((await Availability.findOne({ availability_id: slot.availability_id })).free_capacity_tonnes, 25);
+      assert.equal((await Truck.findOne({ truck_id: 'KA-99-IT-1001' })).is_available, true);
+
+      // 6c. Persistent JWT revocation across simulated server restart
+      const logoutRes = await request(app)
+        .post('/api/auth/logout')
+        .set('Authorization', `Bearer ${farmer1.body.token}`);
+      assert.equal(logoutRes.status, 200);
+      const freshAppAfterRestart = createApp({
+        authDeps: { tokenStore: createTokenBlacklist({ RevokedTokenModel: RevokedToken }) }
+      });
+      const meAfterRestart = await request(freshAppAfterRestart)
+        .get('/api/auth/me')
+        .set('Authorization', `Bearer ${farmer1.body.token}`);
+      assert.equal(meAfterRestart.status, 401);
+      assert.equal(meAfterRestart.body.error, 'Session has been logged out.');
+
+      // 6d. Live MongoDB sparse email index + hashed single-use password reset flow
+      await PasswordResetToken.ensureIndexes();
+      const emailUserReg = await request(app).post('/api/auth/register').send({
+        user_id: 'ITMAIL1',
+        name: 'Integration Email User',
+        phone: '9900000099',
+        email: 'itmail1@example.com',
+        role: 'Farmer',
+        district: 'Hubli',
+        password: 'InitialPassword!2026'
+      });
+      assert.equal(emailUserReg.status, 201);
+
+      const forgotRes = await request(app)
+        .post('/api/auth/forgot-password')
+        .send({ email: 'itmail1@example.com' });
+      assert.equal(forgotRes.status, 200);
+      assert.equal(sentResetEmails.length, 1);
+
+      const liveRawToken = new URL(sentResetEmails[0].resetUrl).searchParams.get('token');
+      const tokenRow = await PasswordResetToken.findOne({ user_id: 'ITMAIL1' });
+      assert.ok(tokenRow);
+      assert.notEqual(tokenRow.token_hash, liveRawToken);
+
+      const [resetOne, resetTwo] = await Promise.all([
+        request(app)
+          .post('/api/auth/reset-password')
+          .send({ token: liveRawToken, new_password: 'UpdatedLivePassword!2026' }),
+        request(app)
+          .post('/api/auth/reset-password')
+          .send({ token: liveRawToken, new_password: 'UpdatedLivePassword2!2026' })
+      ]);
+      assert.deepEqual([resetOne.status, resetTwo.status].sort(), [200, 400]);
+
+      const winnerPwd = resetOne.status === 200 ? 'UpdatedLivePassword!2026' : 'UpdatedLivePassword2!2026';
+      const loserPwd = resetOne.status === 200 ? 'UpdatedLivePassword2!2026' : 'UpdatedLivePassword!2026';
+      assert.equal(
+        (await request(app).post('/api/auth/login').send({ identifier: 'itmail1@example.com', password: loserPwd })).status,
+        401
+      );
+      const loginNewPwd = await request(app)
+        .post('/api/auth/login')
+        .send({ identifier: 'itmail1@example.com', password: winnerPwd });
+      assert.equal(loginNewPwd.status, 200);
 
       // 7. SQLite import + idempotency + coldlink.db unchanged check
       await cleanTestCollections();

@@ -51,7 +51,7 @@ export async function reserveTruckForBooking({
         is_available: false
       }
     },
-    { new: true, ...(session ? { session } : {}) }
+    { returnDocument: 'after', ...(session ? { session } : {}) }
   );
 
   if (!reserved) {
@@ -81,6 +81,6 @@ export async function releaseTruckReservation({
         is_available: true
       }
     },
-    { new: true, ...(session ? { session } : {}) }
+    { returnDocument: 'after', ...(session ? { session } : {}) }
   );
 }

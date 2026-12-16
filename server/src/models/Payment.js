@@ -1,8 +1,28 @@
 import mongoose from 'mongoose';
 
 export const PAYMENT_METHODS = ['', 'UPI', 'Card', 'Cash'];
-export const PAYMENT_STATUSES = ['Pending', 'Paid'];
+export const PILOT_REPORT_METHODS = ['Cash', 'UPI'];
+export const PAYMENT_STATUSES = ['Pending', 'Reported', 'Paid', 'Rejected'];
+export const VERIFICATION_RESULTS = ['', 'Approved', 'Rejected'];
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+const settlementEventSchema = new mongoose.Schema(
+  {
+    action: {
+      type: String,
+      required: true,
+      enum: ['Reported', 'Approved', 'Rejected']
+    },
+    actor_id: { type: String, required: true, trim: true, uppercase: true },
+    actor_role: { type: String, required: true, enum: ['Farmer', 'Owner'] },
+    amount: { type: Number, min: 0 },
+    payment_method: { type: String, trim: true, default: '' },
+    payment_reference: { type: String, trim: true, default: '' },
+    reason: { type: String, trim: true, default: '' },
+    timestamp: { type: Date, default: () => new Date() }
+  },
+  { _id: false }
+);
 
 const paymentSchema = new mongoose.Schema(
   {
@@ -69,7 +89,7 @@ const paymentSchema = new mongoose.Schema(
       required: true,
       enum: {
         values: PAYMENT_STATUSES,
-        message: 'payment_status must be Pending or Paid'
+        message: 'payment_status must be Pending, Reported, Paid, or Rejected'
       },
       default: 'Pending'
     },
@@ -80,6 +100,59 @@ const paymentSchema = new mongoose.Schema(
         validator: (v) => v === null || v === undefined || ISO_DATE_RE.test(v),
         message: 'payment_date must be null or in YYYY-MM-DD format'
       }
+    },
+    // Cash/UPI pilot reporting & owner verification audit fields
+    reported_amount: {
+      type: Number,
+      default: null,
+      validate: {
+        validator: (v) => v === null || v === undefined || (Number.isFinite(v) && v >= 0),
+        message: 'reported_amount cannot be negative'
+      }
+    },
+    payment_reference: {
+      type: String,
+      trim: true,
+      maxlength: [120, 'payment_reference cannot exceed 120 characters'],
+      default: ''
+    },
+    reported_by: {
+      type: String,
+      trim: true,
+      uppercase: true,
+      default: null
+    },
+    reported_at: {
+      type: Date,
+      default: null
+    },
+    verified_by: {
+      type: String,
+      trim: true,
+      uppercase: true,
+      default: null
+    },
+    verified_at: {
+      type: Date,
+      default: null
+    },
+    verification_result: {
+      type: String,
+      enum: {
+        values: VERIFICATION_RESULTS,
+        message: 'verification_result must be empty, Approved, or Rejected'
+      },
+      default: ''
+    },
+    rejection_reason: {
+      type: String,
+      trim: true,
+      maxlength: [300, 'rejection_reason cannot exceed 300 characters'],
+      default: ''
+    },
+    settlement_history: {
+      type: [settlementEventSchema],
+      default: () => []
     }
   },
   {

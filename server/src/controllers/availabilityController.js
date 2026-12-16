@@ -261,7 +261,7 @@ export function createAvailabilityController({
       const saved = await AvailabilityModel.findOneAndUpdate(
         { _id: existing._id, facility: facility._id },
         { $set: { from_date, to_date, free_capacity_tonnes } },
-        { new: true, runValidators: true, ...(session ? { session } : {}) }
+        { returnDocument: 'after', runValidators: true, ...(session ? { session } : {}) }
       );
       if (!saved) {
         throw new ApiError(409, 'Availability slot update conflicted with a concurrent modification.');
