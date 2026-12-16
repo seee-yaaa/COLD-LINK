@@ -8,4 +8,9 @@ __pycache__/
 *.pyc
 coldlink.db
 .coldlink_secret
+node_modules/
+.env
+.env.*
+!.env.example
+dist/
 

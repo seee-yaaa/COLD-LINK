@@ -1,0 +1,77 @@
+import crypto from 'node:crypto';
+import dotenv from 'dotenv';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const SERVER_ROOT = path.resolve(__dirname, '../..');
+
+dotenv.config({ path: path.join(SERVER_ROOT, '.env') });
+
+// Ephemeral per-process fallback secret for local dev/test when JWT_SECRET is unset (never a hardcoded literal)
+const EPHEMERAL_DEV_SECRET = crypto.randomBytes(32).toString('hex');
+
+export function loadEnv() {
+  const nodeEnv = process.env.NODE_ENV || 'development';
+  const port = Number(process.env.PORT || 5000);
+  const mongoUri = process.env.MONGODB_URI || '';
+  const testMongoUri = process.env.TEST_MONGODB_URI || '';
+  const jwtSecret = process.env.JWT_SECRET || (nodeEnv === 'production' ? '' : EPHEMERAL_DEV_SECRET);
+  const jwtExpiresIn = process.env.JWT_EXPIRES_IN || '7d';
+  const corsOrigins = (process.env.CORS_ORIGIN || 'http://localhost:5173,http://localhost:8000')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const allowDemoReset =
+    process.env.ALLOW_DEMO_RESET !== undefined
+      ? process.env.ALLOW_DEMO_RESET === 'true'
+      : nodeEnv !== 'production';
+
+  const demoOtp = process.env.DEMO_OTP ? String(process.env.DEMO_OTP).trim() : '';
+  const dbConnectTimeoutMs = Number(process.env.DB_CONNECT_TIMEOUT_MS || 5000);
+  const dbMaxRetries = Number(process.env.DB_MAX_RETRIES || 3);
+
+  if (Number.isNaN(port) || port <= 0) {
+    throw new Error('PORT must be a positive number.');
+  }
+  if (Number.isNaN(dbConnectTimeoutMs) || dbConnectTimeoutMs <= 0) {
+    throw new Error('DB_CONNECT_TIMEOUT_MS must be a positive number.');
+  }
+  if (Number.isNaN(dbMaxRetries) || dbMaxRetries < 1) {
+    throw new Error('DB_MAX_RETRIES must be at least 1.');
+  }
+
+  if (nodeEnv === 'production') {
+    if (!mongoUri) {
+      throw new Error('MONGODB_URI is required in production.');
+    }
+    if (!jwtSecret || jwtSecret.length < 32) {
+      throw new Error('JWT_SECRET must be at least 32 characters in production.');
+    }
+  }
+
+  return {
+    nodeEnv,
+    port,
+    mongoUri,
+    testMongoUri,
+    jwtSecret,
+    jwtExpiresIn,
+    corsOrigins,
+    allowDemoReset,
+    demoOtp,
+    dbConnectTimeoutMs,
+    dbMaxRetries
+  };
+}
+
+export function resolveMongoUri(targetEnv = env.nodeEnv, cfg = env) {
+  if (targetEnv === 'test') {
+    return cfg.testMongoUri || '';
+  }
+  return cfg.mongoUri || '';
+}
+
+export const env = loadEnv();
