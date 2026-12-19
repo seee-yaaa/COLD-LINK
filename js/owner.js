@@ -29,8 +29,13 @@
 
     if (facSelect) {
       facSelect.innerHTML = myFacilities.length
-        ? myFacilities.map(f => `<option value="${ColdLinkUI.escapeHtml(f.facility_id)}">${ColdLinkUI.escapeHtml(f.name)} (${ColdLinkUI.escapeHtml(f.location)})</option>`).join('')
+        ? myFacilities.map(f => `<option value="${ColdLinkUI.escapeHtml(f.facility_id)}">${ColdLinkUI.escapeHtml(f.name)} (${ColdLinkUI.escapeHtml(f.location)} • Max ${f.capacity_tonnes} MT)</option>`).join('')
         : `<option value="">Add a facility first</option>`;
+      const slotCapInput = document.getElementById('slot-cap');
+      const selectedFac = myFacilities.find(f => f.facility_id === facSelect.value) || myFacilities[0];
+      if (slotCapInput) {
+        slotCapInput.max = selectedFac ? String(selectedFac.capacity_tonnes) : '';
+      }
     }
 
     if (!myFacilities.length) {
@@ -102,6 +107,7 @@
     tbody.querySelectorAll('[data-del-slot]').forEach(btn => {
       btn.addEventListener('click', async () => {
         const id = btn.getAttribute('data-del-slot');
+        if (!confirm(`Remove availability slot ${id}?`)) return;
         try {
           await ColdLinkAPI.deleteAvailability(id);
           ColdLinkUI.toast('Availability slot removed.');
@@ -245,6 +251,15 @@
       }
     });
 
+    const facSelectEl = document.getElementById('slot-facility-id');
+    const slotCapEl = document.getElementById('slot-cap');
+    if (facSelectEl && slotCapEl) {
+      facSelectEl.addEventListener('change', () => {
+        const fac = dashboardState.facilities.find(f => f.facility_id === facSelectEl.value);
+        slotCapEl.max = fac ? String(fac.capacity_tonnes) : '';
+      });
+    }
+
     const slotFromEl = document.getElementById('slot-from');
     const slotToEl = document.getElementById('slot-to');
     ColdLinkUI.bindDateRangeInputs(slotFromEl, slotToEl, { minDate: ColdLinkUI.getTodayIso() });
@@ -267,6 +282,20 @@
       }
       if (to_date < from_date) {
         ColdLinkUI.toast('To Date must be on or after From Date.', true);
+        return;
+      }
+      const selectedFac = dashboardState.facilities.find(f => f.facility_id === facility_id);
+      if (selectedFac && free_capacity_tonnes > Number(selectedFac.capacity_tonnes)) {
+        ColdLinkUI.toast(`Free capacity (${free_capacity_tonnes} MT) cannot exceed facility capacity (${selectedFac.capacity_tonnes} MT).`, true);
+        return;
+      }
+      const overlap = dashboardState.availability.find(s =>
+        s.facility_id === facility_id &&
+        s.from_date <= to_date &&
+        s.to_date >= from_date
+      );
+      if (overlap) {
+        ColdLinkUI.toast(`Date range overlaps with existing slot ${overlap.availability_id} (${overlap.from_date} to ${overlap.to_date}).`, true);
         return;
       }
 

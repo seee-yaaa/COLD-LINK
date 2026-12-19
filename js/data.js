@@ -668,7 +668,24 @@
         const data = await apiRequest('POST', '/api/availability', payload);
         return data.slot;
       }
+      const facility = window.ColdLinkDB.getFacilityById(payload.facility_id);
+      if (!facility) throw new Error('Selected facility not found.');
+      const freeCap = Number(payload.free_capacity_tonnes);
+      if (!freeCap || freeCap <= 0) {
+        throw new Error('Free capacity must be greater than 0 MT.');
+      }
+      if (freeCap > Number(facility.capacity_tonnes)) {
+        throw new Error(`Free capacity (${freeCap} MT) cannot exceed facility capacity (${facility.capacity_tonnes} MT).`);
+      }
       const slots = window.ColdLinkDB.getAvailability();
+      const overlap = slots.find(s =>
+        s.facility_id === payload.facility_id &&
+        s.from_date <= payload.to_date &&
+        s.to_date >= payload.from_date
+      );
+      if (overlap) {
+        throw new Error(`Date range overlaps with existing slot ${overlap.availability_id} (${overlap.from_date} to ${overlap.to_date}).`);
+      }
       const slot = { availability_id: window.ColdLinkDB.generateId('AVL'), ...payload };
       slots.unshift(slot);
       window.ColdLinkDB.saveAvailability(slots);
@@ -718,6 +735,24 @@
         return { ok: true, status: 'Declined' };
       }
 
+      if (action === 'cancel') {
+        if (booking.status !== 'Requested' && booking.status !== 'Confirmed') {
+          throw new Error('Only Requested or Confirmed bookings can be cancelled.');
+        }
+        if (booking.status === 'Confirmed') {
+          const availabilities = window.ColdLinkDB.getAvailability();
+          const slotIdx = availabilities.findIndex(a => a.availability_id === booking.availability_id);
+          if (slotIdx !== -1) {
+            availabilities[slotIdx].free_capacity_tonnes =
+              Number(availabilities[slotIdx].free_capacity_tonnes || 0) + Number(booking.quantity_tonnes || 0);
+            window.ColdLinkDB.saveAvailability(availabilities);
+          }
+        }
+        bookings[idx].status = 'Cancelled';
+        window.ColdLinkDB.saveBookings(bookings);
+        return { ok: true, status: 'Cancelled' };
+      }
+
       booking.status = 'Completed';
       window.ColdLinkDB.saveBookings(bookings);
       const existingPay = window.ColdLinkDB.getPaymentByBookingId(bookingId);
@@ -749,6 +784,40 @@
         return data.trucks;
       }
       return window.ColdLinkDB.getTrucks().filter(t => t.transporter_id === transporterId);
+    },
+
+    async getTransporterBookings(transporterId) {
+      if (await isBackendAvailable()) {
+        try {
+          const data = await apiRequest('GET', '/api/transporter/bookings');
+          return data.bookings || [];
+        } catch (err) {
+          return [];
+        }
+      }
+      const myTrucks = window.ColdLinkDB.getTrucks().filter(t => t.transporter_id === transporterId);
+      const truckMap = Object.fromEntries(myTrucks.map(t => [t.truck_id, t]));
+      const slots = window.ColdLinkDB.getAvailability();
+      const facilities = window.ColdLinkDB.getFacilities();
+      const users = window.ColdLinkDB.getUsers();
+      const userMap = Object.fromEntries(users.map(u => [u.user_id, u]));
+
+      return window.ColdLinkDB.getBookings()
+        .filter(b => b.truck_id && truckMap[b.truck_id])
+        .map(b => {
+          const truck = truckMap[b.truck_id];
+          const slot = slots.find(s => s.availability_id === b.availability_id) || {};
+          const facility = facilities.find(f => f.facility_id === slot.facility_id) || {};
+          const farmer = userMap[b.user_id] || {};
+          return {
+            ...b,
+            farmer_name: farmer.name || b.farmer_name || b.user_id,
+            farmer_phone: farmer.phone || b.farmer_phone || '',
+            facility_name: facility.name || b.facility_name || 'Cold Storage',
+            facility_location: facility.location || b.facility_location || '',
+            truck_route: `${truck.route_from} → ${truck.route_to}`
+          };
+        });
     },
 
     async saveTruck(editId, payload, transporterId) {

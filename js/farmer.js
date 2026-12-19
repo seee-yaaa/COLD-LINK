@@ -117,7 +117,14 @@
     const { slot, facility } = match;
     document.getElementById('bk-availability-id').value = slot.availability_id;
     document.getElementById('bk-facility-label').textContent = `${facility.name} (${facility.location}) — ${slot.free_capacity_tonnes} MT free @ ${ColdLinkUI.formatINR(facility.price_per_tonne)}/t/day`;
-    document.getElementById('bk-crop').value = filters.crop || (Array.isArray(facility.supported_crops) && facility.supported_crops[0]) || 'Onion';
+    const supportedCrops = Array.isArray(facility.supported_crops) && facility.supported_crops.length
+      ? facility.supported_crops
+      : ['Onion', 'Mango', 'Tomato', 'Potato', 'Grapes'];
+    const cropSelect = document.getElementById('bk-crop');
+    cropSelect.innerHTML = supportedCrops
+      .map(c => `<option value="${ColdLinkUI.escapeHtml(c)}">${ColdLinkUI.escapeHtml(c)}</option>`)
+      .join('');
+    cropSelect.value = filters.crop && supportedCrops.includes(filters.crop) ? filters.crop : supportedCrops[0];
     document.getElementById('bk-qty').value = filters.qty || Math.min(10, slot.free_capacity_tonnes);
     document.getElementById('bk-qty').max = slot.free_capacity_tonnes;
 
@@ -228,7 +235,7 @@
 
     const activeCount = bookings.filter(b => b.status === 'Requested' || b.status === 'Confirmed').length;
     const totalTonnes = bookings
-      .filter(b => b.status !== 'Declined')
+      .filter(b => b.status !== 'Declined' && b.status !== 'Cancelled')
       .reduce((s, b) => s + Number(b.quantity_tonnes || 0), 0);
     const pendingBills = payments.filter(p => p.payment_status === 'Pending').length;
     const availHubs = (cachedOverview.facilities || []).length;
@@ -238,7 +245,17 @@
     document.getElementById('kpi-pending-bills').textContent = pendingBills;
     document.getElementById('kpi-available-hubs').textContent = availHubs;
 
-    await ColdLinkBooking.renderMyBookingsTable(document.getElementById('farmer-bookings-tbody'), currentUser.user_id, bookings);
+    await ColdLinkBooking.renderMyBookingsTable(
+      document.getElementById('farmer-bookings-tbody'),
+      currentUser.user_id,
+      bookings,
+      async () => {
+        cachedOverview = await ColdLinkAPI.getPublicOverview();
+        const filters = getSearchFiltersFromDOM();
+        renderStorageResults(document.getElementById('storage-results-grid'), searchStorageSlots(filters), filters);
+        await refreshFarmerDashboard();
+      }
+    );
   }
 
   function getSearchFiltersFromDOM() {

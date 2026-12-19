@@ -9,12 +9,17 @@
   let myTrucks = [];
 
   async function renderTransporterDashboard() {
+    let assignedBookings = [];
     try {
-      myTrucks = await ColdLinkAPI.getTransporterTrucks(currentUser.user_id);
+      [myTrucks, assignedBookings] = await Promise.all([
+        ColdLinkAPI.getTransporterTrucks(currentUser.user_id),
+        ColdLinkAPI.getTransporterBookings(currentUser.user_id)
+      ]);
     } catch (err) {
       ColdLinkUI.toast(err.message || 'Failed to load trucks.', true);
       return;
     }
+    renderAssignedBookings(assignedBookings);
     const trucks = myTrucks;
     const availableCount = trucks.filter(t => t.is_available !== false).length;
     const totalCap = trucks.reduce((sum, t) => sum + Number(t.capacity_tonnes || 0), 0);
@@ -82,6 +87,35 @@
         }
       });
     });
+  }
+
+  function renderAssignedBookings(bookings) {
+    const tbody = document.getElementById('transporter-bookings-tbody');
+    if (!tbody) return;
+    if (!bookings.length) {
+      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:1.5rem;" class="text-muted">No farmer bookings assigned to your trucks yet.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = bookings.map(b => `
+      <tr>
+        <td class="fw-600">${ColdLinkUI.escapeHtml(b.booking_id)}</td>
+        <td>
+          <div class="fw-600">${ColdLinkUI.escapeHtml(b.truck_id)}</div>
+          <div class="text-xs text-muted">${ColdLinkUI.escapeHtml(b.truck_route || '')}</div>
+        </td>
+        <td>
+          <div class="fw-600">${ColdLinkUI.escapeHtml(b.farmer_name)}</div>
+          <div class="text-xs text-muted">${ColdLinkUI.escapeHtml(b.farmer_phone || '')}</div>
+        </td>
+        <td>
+          <div class="fw-600">${ColdLinkUI.escapeHtml(b.facility_name)}</div>
+          <div class="text-xs text-muted">${ColdLinkUI.escapeHtml(b.facility_location || '')}</div>
+        </td>
+        <td>${ColdLinkUI.escapeHtml(b.crop)} (${b.quantity_tonnes} MT)</td>
+        <td>${b.start_date} to ${b.end_date}</td>
+        <td>${ColdLinkUI.statusBadge(b.status)}</td>
+      </tr>
+    `).join('');
   }
 
   function openTruckModal(truckId = null) {
@@ -182,7 +216,7 @@
             <div><span class="text-muted">Route:</span><br/><strong>${ColdLinkUI.escapeHtml(t.route_from)} &rarr; ${ColdLinkUI.escapeHtml(t.route_to)}</strong></div>
             <div><span class="text-muted">Capacity:</span><br/><strong>${t.capacity_tonnes} Tonnes</strong></div>
           </div>
-          <div class="flex items-center justify-between mt-2">
+          <div class="flex items-center justify-between flex-wrap gap-1 mt-2">
             <span class="text-sm text-muted">📞 ${ColdLinkUI.escapeHtml(t.contact_number)}</span>
             <button type="button" class="btn btn-primary btn-sm" data-contact-trk="${ColdLinkUI.escapeHtml(t.truck_id)}">Contact Transporter</button>
           </div>

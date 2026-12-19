@@ -43,6 +43,13 @@
     }
 
     const facility = ColdLinkDB.getFacilityById(slot.facility_id);
+    if (facility && Array.isArray(facility.supported_crops) && facility.supported_crops.length && !facility.supported_crops.includes(crop)) {
+      return {
+        ok: false,
+        error: `${facility.name} does not support ${crop}. Supported crops: ${facility.supported_crops.join(', ')}.`
+      };
+    }
+
     const bookings = ColdLinkDB.getBookings();
     const newBooking = {
       booking_id: ColdLinkDB.generateId('BKG'),
@@ -88,7 +95,7 @@
     });
   }
 
-  async function renderMyBookingsTable(tbodyEl, userId, preloadedRows = null) {
+  async function renderMyBookingsTable(tbodyEl, userId, preloadedRows = null, onRefresh = null) {
     if (!tbodyEl) return [];
     const rows = preloadedRows || await ColdLinkAPI.getMyBookings(userId);
     if (!rows.length) {
@@ -101,9 +108,14 @@
         ? '<span class="text-muted text-xs">Not Billed</span>'
         : ColdLinkUI.statusBadge(r.payment_status);
 
+      const canCancel = r.status === 'Requested' || r.status === 'Confirmed';
+      const cancelBtn = canCancel
+        ? `<button type="button" class="btn btn-danger btn-sm" data-cancel-bk="${ColdLinkUI.escapeHtml(r.booking_id)}">Cancel</button>`
+        : '';
+
       const actionHtml = r.payment_status === 'Pending'
         ? `<a href="payments.html" class="btn btn-primary btn-sm">Pay Bill</a>`
-        : `<span class="text-xs text-muted">${ColdLinkUI.escapeHtml(r.truck_info)}</span>`;
+        : `<div class="flex items-center gap-1 flex-wrap"><span class="text-xs text-muted">${ColdLinkUI.escapeHtml(r.truck_info)}</span>${cancelBtn}</div>`;
 
       return `
         <tr>
@@ -122,6 +134,25 @@
         </tr>
       `;
     }).join('');
+
+    tbodyEl.querySelectorAll('[data-cancel-bk]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const bookingId = btn.getAttribute('data-cancel-bk');
+        if (!confirm(`Cancel booking ${bookingId}?`)) return;
+        try {
+          await ColdLinkAPI.bookingAction(bookingId, 'cancel');
+          ColdLinkUI.toast(`Booking ${bookingId} cancelled.`);
+          if (typeof onRefresh === 'function') {
+            await onRefresh();
+          } else {
+            await renderMyBookingsTable(tbodyEl, userId);
+          }
+        } catch (err) {
+          ColdLinkUI.toast(err.message || 'Failed to cancel booking.', true);
+        }
+      });
+    });
+
     return rows;
   }
 
