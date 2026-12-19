@@ -216,7 +216,13 @@
         ColdLinkUI.toast('Unable to load cold storage network data.', true);
       }
 
-      const totalFree = availability.reduce((sum, a) => sum + Number(a.free_capacity_tonnes || 0), 0);
+      const today = ColdLinkUI.getTodayIso();
+      const hsStartEl = document.getElementById('hs-start');
+      const hsEndEl = document.getElementById('hs-end');
+      ColdLinkUI.bindDateRangeInputs(hsStartEl, hsEndEl, { minDate: today });
+
+      const activeSlots = availability.filter(a => Number(a.free_capacity_tonnes || 0) > 0 && (!a.to_date || a.to_date >= today));
+      const totalFree = activeSlots.reduce((sum, a) => sum + Number(a.free_capacity_tonnes || 0), 0);
       document.getElementById('stat-facilities').textContent = facilities.length;
       document.getElementById('stat-capacity').textContent = totalFree.toLocaleString('en-IN') + ' MT';
       document.getElementById('stat-trucks').textContent = trucks.filter(t => t.is_available !== false).length;
@@ -224,7 +230,7 @@
       // Hero live list
       const heroList = document.getElementById('hero-live-list');
       heroList.innerHTML = facilities.slice(0, 4).map(f => {
-        const free = availability
+        const free = activeSlots
           .filter(a => a.facility_id === f.facility_id)
           .reduce((s, a) => s + Number(a.free_capacity_tonnes || 0), 0);
         return `
@@ -243,8 +249,13 @@
 
       function renderFacilities(filters = {}) {
         const grid = document.getElementById('home-facilities-grid');
+        const currentToday = ColdLinkUI.getTodayIso();
         const matched = facilities.map(f => {
-          const slots = availability.filter(a => a.facility_id === f.facility_id && Number(a.free_capacity_tonnes) > 0);
+          const slots = availability.filter(a =>
+            a.facility_id === f.facility_id &&
+            Number(a.free_capacity_tonnes) > 0 &&
+            (!a.to_date || a.to_date >= currentToday)
+          );
           const matchingSlot = slots.find(s => {
             if (filters.qty && Number(s.free_capacity_tonnes) < Number(filters.qty)) return false;
             if (filters.start && s.from_date > filters.start) return false;
@@ -264,8 +275,16 @@
           return;
         }
 
+        const bookQuery = new URLSearchParams();
+        if (filters.crop) bookQuery.set('crop', filters.crop);
+        if (filters.qty) bookQuery.set('qty', filters.qty);
+        if (filters.start) bookQuery.set('start', filters.start);
+        if (filters.end) bookQuery.set('end', filters.end);
+
         grid.innerHTML = matched.map(({ facility: f, totalSlotCap }) => {
           const mapUrl = `https://www.google.com/maps?q=${encodeURIComponent(f.latitude)},${encodeURIComponent(f.longitude)}`;
+          const facQuery = new URLSearchParams(bookQuery);
+          facQuery.set('location', f.location);
           return `
             <div class="card card-hover">
               <div class="card-header">
@@ -287,7 +306,7 @@
                 </div>
                 <div class="flex gap-1">
                   <a href="${mapUrl}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">Map</a>
-                  <a href="search-storage.html?location=${encodeURIComponent(f.location)}" class="btn btn-primary btn-sm">Book</a>
+                  <a href="search-storage.html?${facQuery.toString()}" class="btn btn-primary btn-sm">Book</a>
                 </div>
               </div>
             </div>
@@ -299,12 +318,27 @@
 
       document.getElementById('home-search-form').addEventListener('submit', (e) => {
         e.preventDefault();
+        const currentToday = ColdLinkUI.getTodayIso();
+        const start = hsStartEl.value;
+        const end = hsEndEl.value;
+        if (start && start < currentToday) {
+          ColdLinkUI.toast(`From Date cannot be earlier than today (${currentToday}).`, true);
+          return;
+        }
+        if (end && end < currentToday) {
+          ColdLinkUI.toast(`To Date cannot be earlier than today (${currentToday}).`, true);
+          return;
+        }
+        if (start && end && end < start) {
+          ColdLinkUI.toast('To Date must be on or after From Date.', true);
+          return;
+        }
         renderFacilities({
           location: document.getElementById('hs-location').value,
           crop: document.getElementById('hs-crop').value,
           qty: document.getElementById('hs-qty').value,
-          start: document.getElementById('hs-start').value,
-          end: document.getElementById('hs-end').value
+          start,
+          end
         });
         document.getElementById('home-facilities-grid').scrollIntoView({ behavior: 'smooth', block: 'start' });
       });

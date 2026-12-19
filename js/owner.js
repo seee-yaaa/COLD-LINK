@@ -245,19 +245,28 @@
       }
     });
 
+    const slotFromEl = document.getElementById('slot-from');
+    const slotToEl = document.getElementById('slot-to');
+    ColdLinkUI.bindDateRangeInputs(slotFromEl, slotToEl, { minDate: ColdLinkUI.getTodayIso() });
+
     document.getElementById('availability-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const facility_id = document.getElementById('slot-facility-id').value;
-      const from_date = document.getElementById('slot-from').value;
-      const to_date = document.getElementById('slot-to').value;
+      const from_date = slotFromEl.value;
+      const to_date = slotToEl.value;
       const free_capacity_tonnes = Number(document.getElementById('slot-cap').value);
+      const today = ColdLinkUI.getTodayIso();
 
       if (!facility_id) {
         ColdLinkUI.toast('Please add a cold storage facility first.', true);
         return;
       }
+      if (from_date < today) {
+        ColdLinkUI.toast(`From Date cannot be earlier than today (${today}).`, true);
+        return;
+      }
       if (to_date < from_date) {
-        ColdLinkUI.toast('To Date must be after From Date.', true);
+        ColdLinkUI.toast('To Date must be on or after From Date.', true);
         return;
       }
 
@@ -269,6 +278,7 @@
           free_capacity_tonnes
         });
         e.target.reset();
+        ColdLinkUI.bindDateRangeInputs(slotFromEl, slotToEl, { minDate: ColdLinkUI.getTodayIso() });
         ColdLinkUI.toast('Storage availability slot added!');
         await refreshAll();
       } catch (err) {

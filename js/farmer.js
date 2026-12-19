@@ -12,9 +12,10 @@
   function searchStorageSlots(filters) {
     const facilities = cachedOverview.facilities || [];
     const availability = cachedOverview.availability || [];
+    const today = ColdLinkUI.getTodayIso();
 
     return availability
-      .filter(slot => Number(slot.free_capacity_tonnes) > 0)
+      .filter(slot => Number(slot.free_capacity_tonnes) > 0 && (!slot.to_date || slot.to_date >= today))
       .map(slot => {
         const facility = facilities.find(f => f.facility_id === slot.facility_id);
         return facility ? { slot, facility } : null;
@@ -120,21 +121,29 @@
     document.getElementById('bk-qty').value = filters.qty || Math.min(10, slot.free_capacity_tonnes);
     document.getElementById('bk-qty').max = slot.free_capacity_tonnes;
 
+    const today = ColdLinkUI.getTodayIso();
+    const effectiveMinStart = slot.from_date && slot.from_date > today ? slot.from_date : today;
+    if (slot.to_date && slot.to_date < today) {
+      ColdLinkUI.toast('This availability slot has expired.', true);
+      return;
+    }
+
     const startInput = document.getElementById('bk-start');
     const endInput = document.getElementById('bk-end');
-    startInput.min = slot.from_date || '';
-    startInput.max = slot.to_date || '';
-    endInput.min = slot.from_date || '';
-    endInput.max = slot.to_date || '';
 
-    const defaultStart = filters.startDate && filters.startDate >= slot.from_date && filters.startDate <= slot.to_date
+    const defaultStart = filters.startDate && filters.startDate >= effectiveMinStart && filters.startDate <= slot.to_date
       ? filters.startDate
-      : slot.from_date;
+      : effectiveMinStart;
     const defaultEnd = filters.endDate && filters.endDate >= defaultStart && filters.endDate <= slot.to_date
       ? filters.endDate
       : defaultStart;
     startInput.value = defaultStart;
     endInput.value = defaultEnd;
+
+    ColdLinkUI.bindDateRangeInputs(startInput, endInput, {
+      minDate: effectiveMinStart,
+      maxDate: slot.to_date || ''
+    });
 
     // Populate available trucks and disable trucks smaller than requested qty
     const truckSelect = document.getElementById('bk-truck');
@@ -161,9 +170,18 @@
       const q = Number(document.getElementById('bk-qty').value) || 0;
       const s = document.getElementById('bk-start').value;
       const e = document.getElementById('bk-end').value;
+      const estimateEl = document.getElementById('bk-estimate');
+      if (s && s < effectiveMinStart) {
+        estimateEl.textContent = `Start date must be on or after ${effectiveMinStart}`;
+        return;
+      }
+      if (s && e && e < s) {
+        estimateEl.textContent = 'End date must be on or after start date';
+        return;
+      }
       const days = ColdLinkUI.daysBetween(s, e);
       const est = q * days * Number(facility.price_per_tonne);
-      document.getElementById('bk-estimate').textContent = `${days} day(s) × ${q} MT × ${ColdLinkUI.formatINR(facility.price_per_tonne)} = ${ColdLinkUI.formatINR(est)}`;
+      estimateEl.textContent = `${days} day(s) × ${q} MT × ${ColdLinkUI.formatINR(facility.price_per_tonne)} = ${ColdLinkUI.formatINR(est)}`;
     };
 
     ['bk-qty', 'bk-start', 'bk-end'].forEach(id => {
@@ -245,12 +263,32 @@
       currentUser = ColdLinkUI.initDashboardShell('search-storage', 'Search Cold Storage', null);
     }
 
-    // Pre-fill location from URL query if present
+    // Pre-fill filters from URL query if present
     const params = new URLSearchParams(window.location.search);
+    const today = ColdLinkUI.getTodayIso();
     const preLoc = params.get('location');
+    const preCrop = params.get('crop');
+    const preQty = params.get('qty');
+    const preStart = params.get('start');
+    const preEnd = params.get('end');
     if (preLoc && document.getElementById('fs-location')) {
       document.getElementById('fs-location').value = preLoc;
     }
+    if (preCrop && document.getElementById('fs-crop')) {
+      document.getElementById('fs-crop').value = preCrop;
+    }
+    if (preQty && document.getElementById('fs-qty')) {
+      document.getElementById('fs-qty').value = preQty;
+    }
+    const fsStartEl = document.getElementById('fs-start');
+    const fsEndEl = document.getElementById('fs-end');
+    if (preStart && fsStartEl && preStart >= today) {
+      fsStartEl.value = preStart;
+    }
+    if (preEnd && fsEndEl && preEnd >= (fsStartEl?.value || today)) {
+      fsEndEl.value = preEnd;
+    }
+    ColdLinkUI.bindDateRangeInputs(fsStartEl, fsEndEl, { minDate: today });
 
     const resultsEl = document.getElementById('storage-results-grid');
     const loadAndRender = async () => {
@@ -263,6 +301,19 @@
 
     const runFilterOnly = () => {
       const filters = getSearchFiltersFromDOM();
+      const currentToday = ColdLinkUI.getTodayIso();
+      if (filters.startDate && filters.startDate < currentToday) {
+        ColdLinkUI.toast(`Start Date cannot be earlier than today (${currentToday}).`, true);
+        return;
+      }
+      if (filters.endDate && filters.endDate < currentToday) {
+        ColdLinkUI.toast(`End Date cannot be earlier than today (${currentToday}).`, true);
+        return;
+      }
+      if (filters.startDate && filters.endDate && filters.endDate < filters.startDate) {
+        ColdLinkUI.toast('End Date must be on or after Start Date.', true);
+        return;
+      }
       const matches = searchStorageSlots(filters);
       renderStorageResults(resultsEl, matches, filters);
     };
@@ -285,6 +336,7 @@
     if (resetBtn && searchForm) {
       resetBtn.addEventListener('click', () => {
         searchForm.reset();
+        ColdLinkUI.bindDateRangeInputs(fsStartEl, fsEndEl, { minDate: ColdLinkUI.getTodayIso() });
         runFilterOnly();
       });
     }

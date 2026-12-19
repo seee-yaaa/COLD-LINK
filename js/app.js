@@ -25,6 +25,42 @@
     return 'farmer-dashboard.html';
   }
 
+  function getTodayIso() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
+  function bindDateRangeInputs(startEl, endEl, { minDate = getTodayIso(), maxDate = '' } = {}) {
+    if (!startEl || !endEl) return;
+    if (minDate) {
+      startEl.min = minDate;
+      endEl.min = startEl.value && startEl.value > minDate ? startEl.value : minDate;
+    }
+    if (maxDate) {
+      startEl.max = maxDate;
+      endEl.max = maxDate;
+    }
+
+    startEl.onchange = () => {
+      const effectiveMin = startEl.value && (!minDate || startEl.value > minDate) ? startEl.value : minDate;
+      endEl.min = effectiveMin || '';
+      if (startEl.value && endEl.value && endEl.value < startEl.value) {
+        endEl.value = startEl.value;
+        endEl.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    };
+
+    endEl.onchange = () => {
+      if (startEl.value && endEl.value && endEl.value < startEl.value) {
+        endEl.value = startEl.value;
+        endEl.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    };
+  }
+
   function daysBetween(startDateStr, endDateStr) {
     if (!startDateStr || !endDateStr) return 1;
     const start = new Date(startDateStr);
@@ -298,6 +334,8 @@
   window.ColdLinkUI = {
     ICONS,
     getDashboardUrlForRole,
+    getTodayIso,
+    bindDateRangeInputs,
     daysBetween,
     formatINR,
     statusBadge,

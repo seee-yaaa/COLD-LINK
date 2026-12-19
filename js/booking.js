@@ -10,6 +10,10 @@
     if (!user_id || !availability_id || !crop || !qty || qty <= 0 || !start_date || !end_date) {
       return { ok: false, error: 'Please complete all booking details.' };
     }
+    const today = window.ColdLinkUI.getTodayIso();
+    if (start_date < today) {
+      return { ok: false, error: `Start date cannot be earlier than today (${today}).` };
+    }
     if (end_date < start_date) {
       return { ok: false, error: 'End date must be on or after start date.' };
     }
